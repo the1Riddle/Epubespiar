@@ -189,6 +189,14 @@
             <section>
               <label class="switch-row">
                 <span>
+                  <strong>Render the entire book</strong>
+                  <small>Load all chapters for browser search, accessibility or printing. Uses more memory.</small>
+                </span>
+                <input type="checkbox" v-model="fullBook" role="switch" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+              <label class="switch-row">
+                <span>
                   <strong>Auto-open EPUBs</strong>
                   <small>Intercept EPUB downloads and open them in the reader.</small>
                 </span>
@@ -233,6 +241,7 @@ const fontFamily = defineModel('fontFamily', {
   type: String,
   default: 'default',
 });
+const fullBook = defineModel('fullBook', { type: Boolean });
 const showInlineControls = defineModel('showInlineControls', {
   type: Boolean,
   default: true,

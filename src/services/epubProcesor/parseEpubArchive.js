@@ -12,7 +12,7 @@ const parseOpfPath = (containerXml) => {
   return doc.querySelector("rootfile")?.getAttribute("full-path") || null;
 };
 
-export async function parseEpubArchive(arrayBuffer, createTrackedObjectUrl) {
+export async function parseEpubArchive(arrayBuffer) {
   const zip = await JSZip.loadAsync(arrayBuffer);
 
   const containerContent = await zip
@@ -81,45 +81,23 @@ export async function parseEpubArchive(arrayBuffer, createTrackedObjectUrl) {
     });
   flattenToc(parsedToc);
 
-  const chapterEntries = [];
-  for (let index = 0; index < spineItems.length; index += 1) {
-    const spineItem = spineItems[index];
-    const chapterFile = zip.file(spineItem.href);
-    if (!chapterFile) continue;
-    try {
-      const rawContent = await chapterFile.async("string");
-      const chapterBasePath = spineItem.href.includes("/")
-        ? spineItem.href.substring(0, spineItem.href.lastIndexOf("/"))
-        : "";
-      const content = await parseAndProcessChapter(
-        rawContent,
-        zip,
-        chapterBasePath,
-        createTrackedObjectUrl,
-      );
-      const doc = new DOMParser().parseFromString(content, "text/html");
-      const styles = Array.from(doc.querySelectorAll("style"), node => {
-        const sheet = { css: node.textContent, media: node.media };
-        node.remove();
-        return sheet;
-      });
-      const bodyNode = doc.querySelector("body");
-      const bodyHtml = bodyNode ? bodyNode.innerHTML : content;
-      const chapterFileName = spineItem.href.split("/").pop() || spineItem.href;
-      const matchingToc = flatToc.find(
-        (item) => item.href.split("#")[0].split("/").pop() === chapterFileName,
-      );
-      chapterEntries.push({
-        index,
-        href: spineItem.href,
-        title: matchingToc?.label || `Section ${index + 1}`,
-        content,
-        styles,
-        body: bodyHtml,
-      });
-    } catch (error) {
-      console.error(`Failed to parse chapter ${index}:`, error);
-    }
+  const titles = new Map(flatToc.map(item => [item.href.split("#")[0], item.label]));
+  const chapterEntries = spineItems.filter(item => zip.file(item.href)).map(({ href }, index) => ({
+    index, href, title: titles.get(href) || titles.get(href.split("/").pop()) || `Section ${index + 1}`,
+  }));
+
+  async function readChapter(index, acquire) {
+    const { href } = chapterEntries[index];
+    const raw = await zip.file(href).async("string");
+    const base = href.slice(0, Math.max(0, href.lastIndexOf("/")));
+    const content = await parseAndProcessChapter(raw, zip, base, acquire);
+    const doc = new DOMParser().parseFromString(content, "text/html");
+    const styles = Array.from(doc.querySelectorAll("style"), node => {
+      const sheet = { css: node.textContent, media: node.media };
+      node.remove();
+      return sheet;
+    });
+    return { body: doc.body.innerHTML, styles };
   }
 
   const useSpineFallbackToc =
@@ -159,6 +137,7 @@ export async function parseEpubArchive(arrayBuffer, createTrackedObjectUrl) {
     metadata,
     sidebarToc,
     chapterEntries,
+    readChapter,
     spineItems,
   };
 }

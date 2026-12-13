@@ -1,3 +1,4 @@
+import { createChapterManager } from "../../services/epubProcesor/chapterManager.js";
 import useBookStorage from "../useBookStorage.js";
 import { importDetails, onlineCollectionFor, remoteFilename } from "../../services/library/bookSource.js";
 import { validateFile, validateURL } from "../../utils/security.js";
@@ -11,7 +12,7 @@ export function useBookLoader({
   refs,
   addNotification,
   resetReaderState,
-  registerObjectUrl,
+  manager,
   restoreReadingPosition,
   onSaved,
   onOpened,
@@ -39,14 +40,9 @@ export function useBookLoader({
     if (!file || busy) return false;
     busy = true;
     const shouldOpen = !!storedId || !chapters.value.length;
-    const urls = [];
-    let urlsTransferred = false;
-    const makeUrl = (blob) => {
-      const url = URL.createObjectURL(blob);
-      urls.push(url);
-      return url;
-    };
+    let opened = false;
 
+    if (shouldOpen) persistReadingPosition?.();
     isLoadingBook.value = shouldOpen;
     loadingTitle.value = "Loading Book";
     loadingMessage.value = "Preparing your EPUB file...";
@@ -69,8 +65,9 @@ export function useBookLoader({
         cover,
         sidebarToc,
         chapterEntries,
+        readChapter,
         spineItems: parsedSpineItems,
-      } = await parseEpubArchive(bytes, makeUrl);
+      } = await parseEpubArchive(bytes);
 
       if (!chapterEntries.length) throw new Error("No readable chapters");
       let bookId = storedId;
@@ -101,11 +98,9 @@ export function useBookLoader({
         await onSaved?.();
       }
       if (!shouldOpen) return true;
-      persistReadingPosition?.();
       resetReaderState();
-      // Only register new book resources after the previous book has been reset.
-      urls.forEach(registerObjectUrl);
-      urlsTransferred = true;
+      manager.value = createChapterManager(readChapter);
+      opened = true;
       if (collectionId) downloadableBook.value = { file, title: metadata.title, bookId, collectionId };
       loadingMessage.value = "Rendering chapters...";
       chapters.value = chapterEntries;
@@ -113,7 +108,7 @@ export function useBookLoader({
       spineItems.value = parsedSpineItems;
       currentChapter.value = chapterEntries[0]?.href || null;
       currentBookKey.value = bookId;
-      await restoreReadingPosition(metadata);
+      manager.value.position = await restoreReadingPosition(metadata);
 
       onOpened?.();
       addNotification({
@@ -122,7 +117,7 @@ export function useBookLoader({
       });
       return true;
     } catch (error) {
-      if (urlsTransferred) resetReaderState();
+      if (opened) resetReaderState();
       console.error("Failed to load EPUB:", error);
       if (sourceUrl) {
         onlineLoadError.value = error?.message || "The file could not be opened as an EPUB";
@@ -135,8 +130,6 @@ export function useBookLoader({
       });
       return false;
     } finally {
-      // Failed or metadata-only imports never transfer ownership to reader state.
-      if (!urlsTransferred) urls.forEach((url) => URL.revokeObjectURL(url));
       busy = false;
       isLoadingBook.value = false;
     }

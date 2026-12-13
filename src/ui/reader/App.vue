@@ -73,6 +73,7 @@
       />
 
       <epub-renderer
+        :key="currentBookKey"
         ref="bookContent"
         :isLoading="false"
         :isBookLoaded="isBookLoaded"
@@ -81,7 +82,7 @@
         :fontWeight="fontWeight"
         :fontFamily="fontFamily"
         :chapters="chapters"
-        :is-trusted-object-url="isTrustedObjectUrl"
+        :manager="manager" :full-book="fullBook"
         @content-scroll="handleContentScroll"
         @navigate-internal="handleInternalNavigation"
       />
@@ -89,7 +90,7 @@
     <reader-settings v-if="settingsOpen && isBookLoaded" @close="settingsOpen = false"
       v-model:fontSize="fontSize" v-model:zoomLevel="zoomLevel"
       v-model:fontWeight="fontWeight" v-model:fontFamily="fontFamily"
-      v-model:showInlineControls="showInlineControls" />
+      v-model:fullBook="fullBook" v-model:showInlineControls="showInlineControls" />
   </div>
 </template>
 
@@ -123,6 +124,7 @@ export default {
   setup() {
     const { addNotification } = useNotification();
     const readerState = useReaderState();
+    const fullBook = ref(false);
     const settingsOpen = ref(false);
     const headerToolbar = ref(null);
     const downloadPending = ref(false);
@@ -135,7 +137,7 @@ export default {
       currentBookKey, isDragging, isLoadingBook,
       loadingTitle, loadingMessage, loadingSubtitle,
       showLoadingProgress, loadingProgress, isBookLoaded,
-      registerObjectUrl, isTrustedObjectUrl, cleanupObjectUrls, resetReaderState
+      manager, resetReaderState
     } = readerState;
 
     const currentChapterTitle = computed(() => {
@@ -154,6 +156,7 @@ export default {
       currentBookKey,
       currentChapter,
       chapters,
+      bookContent,
       getScrollElement: navigation.getScrollElement
     });
 
@@ -190,7 +193,7 @@ export default {
       },
       addNotification,
       resetReaderState,
-      registerObjectUrl,
+      manager,
       restoreReadingPosition: readingPosition.restoreReadingPosition
     });
 
@@ -402,7 +405,7 @@ export default {
       window.removeEventListener('touchend', handleTouchEnd);
       readingPosition.dispose();
       clearTimeout(downloadDelayTimer);
-      cleanupObjectUrls();
+      manager.value?.dispose();
     });
 
     return {
@@ -414,7 +417,7 @@ export default {
       currentChapter, chapters, currentEpubUrl, onlineLoadError,
       downloadableBook, canRecoverDownload,
       retryOnlineBook: loader.loadBookFromUrl,
-      isTrustedObjectUrl,
+      manager, fullBook, currentBookKey,
       isLoadingBook, loadingTitle, loadingMessage,
       loadingSubtitle, showLoadingProgress,
       loadingProgress, isBookLoaded, toggleSidebar,

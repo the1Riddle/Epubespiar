@@ -17,6 +17,11 @@ function imageBlobFromBytes(bytes, path) {
   return new Blob([bytes], { type: IMAGE_MIME_TYPES[ext] || "application/octet-stream" });
 }
 
+function acquireImage(acquire, file, path) {
+  return acquire("image:" + path, async () =>
+    imageBlobFromBytes(await file.async("uint8array"), path));
+}
+
 const stripFontFaceRules = (cssText) =>
   cssText.replace(/@font-face\s*{[\s\S]*?}/gi, "");
 
@@ -24,7 +29,7 @@ const processCssUrls = async (
   cssText,
   zip,
   cssPath,
-  createTrackedObjectUrl,
+  acquire,
 ) => {
   const cssBasePath = cssPath.includes("/")
     ? cssPath.substring(0, cssPath.lastIndexOf("/"))
@@ -48,8 +53,7 @@ const processCssUrls = async (
     if (!file) continue;
 
     try {
-      const bytes = await file.async("uint8array");
-      const blobUrl = createTrackedObjectUrl(imageBlobFromBytes(bytes, resolved));
+      const blobUrl = await acquireImage(acquire, file, resolved);
       updated = updated.replace(match[0], `url('${blobUrl}')`);
     } catch (error) {
       console.warn("Unable to process CSS asset:", resolved, error);
@@ -63,7 +67,7 @@ export const parseAndProcessChapter = async (
   chapterContent,
   zip,
   basePath,
-  createTrackedObjectUrl,
+  acquire,
 ) => {
   const parser = new DOMParser();
   const xhtmlDoc = parser.parseFromString(
@@ -96,12 +100,12 @@ export const parseAndProcessChapter = async (
     if (!file) continue;
 
     try {
-      const cssContent = await file.async("string");
+      const cssContent = await acquire("css:" + resolved, () => file.async("string"));
       const processedCss = await processCssUrls(
         cssContent,
         zip,
         resolved,
-        createTrackedObjectUrl,
+        acquire,
       );
       /**
        * Inline the CSS instead of linking a blob: URL.
@@ -126,7 +130,7 @@ export const parseAndProcessChapter = async (
       styleTag.textContent,
       zip,
       basePath,
-      createTrackedObjectUrl,
+      acquire,
     );
   }
 
@@ -140,8 +144,7 @@ export const parseAndProcessChapter = async (
     if (!file) continue;
 
     try {
-      const bytes = await file.async("uint8array");
-      image.setAttribute("src", createTrackedObjectUrl(imageBlobFromBytes(bytes, resolved)));
+      image.setAttribute("src", await acquireImage(acquire, file, resolved));
     } catch (error) {
       console.warn("Unable to process image:", resolved, error);
     }
@@ -158,8 +161,7 @@ export const parseAndProcessChapter = async (
     if (!file) continue;
 
     try {
-      const bytes = await file.async("uint8array");
-      const blobUrl = createTrackedObjectUrl(imageBlobFromBytes(bytes, resolved));
+      const blobUrl = await acquireImage(acquire, file, resolved);
       image.setAttribute("href", blobUrl);
       image.removeAttribute("xlink:href");
     } catch (error) {

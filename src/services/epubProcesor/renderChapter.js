@@ -35,6 +35,10 @@ export function renderChapter(html, isTrustedObjectUrl) {
   // The native sanitizer handles executable markup. The reader additionally
   // limits images to embedded data and URLs issued for the open book.
   for (const node of content.querySelectorAll('img, image')) {
+    if (node.localName === 'img') {
+      node.loading = 'lazy';
+      node.decoding = 'async';
+    }
     for (const attr of Array.from(node.attributes)) {
       if (imageSource(node, attr.name) && !isTrustedObjectUrl(attr.value) &&
           !/^data:image\//i.test(attr.value)) node.removeAttributeNode(attr);

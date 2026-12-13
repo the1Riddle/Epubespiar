@@ -28,24 +28,22 @@
         <div ref="contentWrapper" class="content-wrapper" :style="{ transform: `scale(${zoomLevel})`, '--chapter-page-height': `${viewportHeight / zoomLevel}px` }">
           <article
             v-for="(chapter, index) in chapters"
-            :key="chapter.href || index"
+            :key="index"
+            v-memo="[mounted.get(index), fontSize, fontWeight, fontFamily]"
+            :style="placeholder(index)"
             :data-chapter-index="index"
             :id="`chapter-${index}`"
             class="chapter-section"
             :ref="(el) => setChapterRef(index, el)"
           >
-            <!----- header class="chapter-header">
-              <h2>{{ chapter.title }}</h2>
-              // TODO: This section is commented so that we dont have duplicate headers
-              // but in future we would like to make it a fallback for books that
-              // do not have chapter headers (title)
-            </header ----->
-
-            <chapter-content
+            <button v-if="mounted.get(index)?.error" @click="manager.retry(index)">
+              Could not load this chapter. Retry
+            </button>
+            <chapter-content v-else-if="mounted.has(index)"
               data-shadow-host="chapter-content"
-              :book-styles="chapter.styles"
-              :is-trusted-object-url="isTrustedObjectUrl"
-              :content-html="getHighlightedChapterContent(chapter)"
+              :book-styles="mounted.get(index).styles"
+              :is-trusted-object-url="manager.isTrusted"
+              :content-html="getHighlightedChapterContent(mounted.get(index))"
               :font-size="fontSize"
               :font-weight="fontWeight"
               :font-family="fontFamily"
@@ -61,6 +59,7 @@
 
 <script>
 import { ref, nextTick, watch, onBeforeUnmount } from 'vue';
+import { useVirtualChapters } from '../../../composables/reader/useVirtualChapters.js';
 import ChapterContent from './ChapterContent.vue';
 
 export default {
@@ -75,13 +74,14 @@ export default {
     fontWeight: { type: String, default: '400' },
     fontFamily: { type: String, default: 'default' },
     chapters: { type: Array, default: () => [] },
-    isTrustedObjectUrl: { type: Function, default: () => false }
+    manager: Object,
+    fullBook: Boolean
   },
   emits: ['content-scroll', 'navigate-internal'],
   setup(props, { emit, expose }) {
     const rendererContainer = ref(null);
     const bookContent = ref(null);
-    const chapterRefs = ref(new Map());
+    const chapterRefs = new Map();
     const contentWrapper = ref(null);
     const scaledContentHeight = ref(0);
     const viewportHeight = ref(0);
@@ -112,57 +112,15 @@ export default {
       viewportObserver.disconnect();
     });
 
-    // Chapter offsets must use rendered coordinates because only the book is scaled.
-    const chapterScrollTop = element => {
+    const report = chapterIndex => {
       const container = bookContent.value;
-      return element.getBoundingClientRect().top - container.getBoundingClientRect().top
-        - container.clientTop + container.scrollTop;
-    };
-
-    const setChapterRef = (index, el) => {
-      if (el) {
-        chapterRefs.value.set(index, el);
-      } else {
-        chapterRefs.value.delete(index);
-      }
-    };
-
-    const getActiveChapterIndex = () => {
-      const container = bookContent.value;
-      if (!container || !props.chapters.length) return 0;
-
-      const threshold = container.scrollTop + 80;
-      let activeIndex = 0;
-
-      for (let index = 0; index < props.chapters.length; index += 1) {
-        const chapterEl = chapterRefs.value.get(index);
-        if (!chapterEl) continue;
-        if (chapterScrollTop(chapterEl) <= threshold) {
-          activeIndex = index;
-        } else {
-          break;
-        }
-      }
-
-      return activeIndex;
-    };
-
-    const handleScroll = () => {
-      const container = bookContent.value;
-      if (!container) return;
-
       const maxScroll = Math.max(container.scrollHeight - container.clientHeight, 1);
       const progress = Math.min(100, Math.max(0, (container.scrollTop / maxScroll) * 100));
-      const chapterIndex = getActiveChapterIndex();
-
       emit('content-scroll', { progress, chapterIndex });
     };
 
-    const extractBodyContent = (html) => {
-      if (!html) return '';
-      const bodyMatch = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
-      return bodyMatch ? bodyMatch[1] : html;
-    };
+    const { mounted, placeholder, setChapterRef, scrollToChapter, position, handleScroll } =
+      useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report);
 
     const escapeHtml = (value) => value
       .replace(/&/g, '&amp;')
@@ -219,36 +177,10 @@ export default {
       return doc.body.innerHTML;
     };
 
-    const getHighlightedChapterContent = (chapter) => {
-      const rawContent = chapter.body || extractBodyContent(chapter.content);
-      return highlightCodeBlocks(rawContent);
-    };
-
-    const scrollToChapter = (index, fragment = null) => {
-      const container = bookContent.value;
-      const chapterEl = chapterRefs.value.get(index);
-      if (!container || !chapterEl) return;
-
-      container.scrollTo({ top: chapterScrollTop(chapterEl) - 10, behavior: 'smooth' });
-
-      if (fragment) {
-        setTimeout(() => {
-          let fragmentEl = chapterEl.querySelector(`#${CSS.escape(fragment)}`)
-            || chapterEl.querySelector(`[name="${CSS.escape(fragment)}"]`);
-          if (!fragmentEl) {
-            const shadowHosts = chapterEl.querySelectorAll('[data-shadow-host="chapter-content"]');
-            for (const host of Array.from(shadowHosts)) {
-              const shadowRoot = host.shadowRoot;
-              fragmentEl = shadowRoot?.querySelector(`#${CSS.escape(fragment)}`)
-                || shadowRoot?.querySelector(`[name="${CSS.escape(fragment)}"]`);
-              if (fragmentEl) break;
-            }
-          }
-          if (fragmentEl) {
-            fragmentEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }
-        }, 250);
-      }
+    const highlighted = new WeakMap();
+    const getHighlightedChapterContent = chapter => {
+      if (!highlighted.has(chapter)) highlighted.set(chapter, highlightCodeBlocks(chapter.body));
+      return highlighted.get(chapter);
     };
 
     const handleContentClick = (event) => {
@@ -274,20 +206,8 @@ export default {
 
     const getContentElement = () => bookContent.value;
 
-    watch(
-      () => props.chapters,
-      async () => {
-        chapterRefs.value.clear();
-        await nextTick();
-        if (bookContent.value) {
-          bookContent.value.scrollTop = 0;
-          handleScroll();
-        }
-      },
-      { deep: true }
-    );
-
     expose({
+      position,
       scrollToChapter,
       getContentElement
     });
@@ -297,7 +217,7 @@ export default {
       contentWrapper, scaledContentHeight, viewportHeight,
       bookContent,
       setChapterRef,
-      extractBodyContent,
+      mounted, placeholder,
       getHighlightedChapterContent,
       handleScroll,
       handleContentClick
@@ -375,6 +295,7 @@ export default {
 }
 
 #book-content {
+  overflow-anchor: none;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
@@ -402,6 +323,7 @@ export default {
 }
 
 .chapter-section {
+  box-sizing: border-box;
   display: flow-root;
   min-height: var(--chapter-page-height, 0px);
   padding: 24px 56px 48px;

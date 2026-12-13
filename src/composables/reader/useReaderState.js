@@ -10,7 +10,8 @@ export function useReaderState() {
 
   const bookContent = ref(null);
   const tableOfContents = ref([]);
-  const chapters = ref([]);
+  const chapters = shallowRef([]);
+  const manager = shallowRef(null);
   const spineItems = ref([]);
   const currentChapter = ref(null);
   const downloadableBook = shallowRef(null);
@@ -26,28 +27,11 @@ export function useReaderState() {
   const showLoadingProgress = ref(false);
   const loadingProgress = ref(0);
 
-  const createdObjectUrls = new Set();
   const isBookLoaded = computed(() => chapters.value.length > 0);
 
-  const registerObjectUrl = (url) => {
-    createdObjectUrls.add(url);
-    return url;
-  };
-
-  const createTrackedObjectUrl = (blob) =>
-    registerObjectUrl(URL.createObjectURL(blob));
-
-  // Only object URLs created by our ZIP extractor can be kept by the
-  // EPUB HTML sanitizer. A string supplied by the book is never trusted.
-  const isTrustedObjectUrl = (url) => createdObjectUrls.has(url);
-
-  const cleanupObjectUrls = () => {
-    createdObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-    createdObjectUrls.clear();
-  };
-
   const resetReaderState = () => {
-    cleanupObjectUrls();
+    manager.value?.dispose();
+    manager.value = null;
     downloadableBook.value = null;
     chapters.value = [];
     tableOfContents.value = [];
@@ -81,10 +65,7 @@ export function useReaderState() {
     showLoadingProgress,
     loadingProgress,
     isBookLoaded,
-    createTrackedObjectUrl,
-    registerObjectUrl,
-    isTrustedObjectUrl,
-    cleanupObjectUrls,
+    manager,
     resetReaderState,
   };
 }

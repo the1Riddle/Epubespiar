@@ -5,6 +5,7 @@ export function useReadingPosition({
   currentChapter,
   chapters,
   getScrollElement,
+  bookContent,
 }) {
   let persistTimer = null;
   const persistReadingPosition = () => {
@@ -15,6 +16,7 @@ export function useReadingPosition({
     savePosition(currentBookKey.value, {
       scrollPercentage: Math.min(100, Math.max(0, (element.scrollTop / maxScroll) * 100)),
       chapterHref: currentChapter.value,
+      ...bookContent.value?.position?.(),
       timestamp: Date.now(),
     }).catch(error => console.error("Failed to save reading position", error));
   };
@@ -29,19 +31,7 @@ export function useReadingPosition({
     const bookId = currentBookKey.value;
     const saved = await getPosition(bookId, metadata);
     if (currentBookKey.value !== bookId) return;
-    if (!saved || typeof saved.scrollPercentage !== "number") return;
-    setTimeout(() => {
-      if (currentBookKey.value !== bookId) return;
-      const element = getScrollElement();
-      if (!element) return;
-      const maxScroll = Math.max(
-        element.scrollHeight - element.clientHeight,
-        0,
-      );
-      element.scrollTop =
-        (Math.min(100, Math.max(0, saved.scrollPercentage)) / 100) * maxScroll;
-    }, 50);
-    if (saved.chapterHref) currentChapter.value = saved.chapterHref;
+    return saved;
   };
 
   const dispose = () => {
