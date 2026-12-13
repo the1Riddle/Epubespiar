@@ -70,6 +70,10 @@ export default function useBookStorage() {
         author: bookData.author || "Unknown Author",
         cover: bookData.cover || null,
         file: bookData.file,
+        source: bookData.source,
+        exportedAt: bookData.exportedAt ?? null,
+        fileName: bookData.file.name,
+        fileSize: bookData.file.size,
         sourceUrl: bookData.sourceUrl || null,
         progress: bookData.progress || 0,
         currentChapter: bookData.currentChapter || 0,
@@ -86,7 +90,7 @@ export default function useBookStorage() {
         };
 
         transaction.onabort = transaction.onerror = () => {
-          reject(new Error("Failed to save book"));
+          reject(transaction.error || request.error || new Error("Failed to save book"));
         };
       });
     } catch (error) {
@@ -173,6 +177,7 @@ export default function useBookStorage() {
       const getRequest = store.get(bookId);
 
       return new Promise((resolve, reject) => {
+        transaction.onabort = () => reject(transaction.error || new Error("Book update aborted"));
         getRequest.onsuccess = () => {
           const book = getRequest.result;
 

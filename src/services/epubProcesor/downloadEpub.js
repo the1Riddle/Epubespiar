@@ -19,7 +19,7 @@ function observeActivity(downloads, id) {
 }
 
 export async function saveOpenBook({ file, title, bookId, collectionId }) {
-  const filename = epubFilename(title);
+  const filename = epubFilename(file.name && file.name !== "downloaded.epub" ? file.name : title);
   const blob = file.type === "application/epub+zip" ? file : file.slice(0, file.size, "application/epub+zip");
   const url = URL.createObjectURL(blob);
   if (import.meta.env.DEV) {
@@ -56,7 +56,7 @@ export async function saveOpenBook({ file, title, bookId, collectionId }) {
   const [item] = await downloads.search({ id });
   if (!item || item.state !== "in_progress") {
     release();
-    settleOnlineBookDownload(id, item?.state ?? "erased");
+    await settleOnlineBookDownload(id, item?.state ?? "erased");
   }
   return observeActivity(downloads, id);
 }

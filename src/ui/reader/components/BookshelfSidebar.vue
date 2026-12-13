@@ -250,6 +250,7 @@
 
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { sourceOf } from "../../../services/library/bookSource.js";
 import useCollections, { COLLECTIONS_KEY, COLLECTIONS_CHANGED } from '../../../composables/useCollections';
 import { removeLibraryBook } from '../../../services/library/bookData.js';
 
@@ -265,6 +266,11 @@ export default {
     const showCollections = ref(true);
     const isMobile = ref(false);
     const selectedCollection = ref(null);
+    const shelfCollections = () => [
+      ...getCollections().map(c => c.name === 'Online Books' ? { ...c, isDefault: true } : c),
+      { id: 'local', name: 'Local Books', isDefault: true }
+    ];
+    const localBooks = computed(() => props.books.filter(book => sourceOf(book) === 'local'));
     const showNewCollectionDialog = ref(false);
     const newCollectionName = ref('');
     const collectionNameInput = ref(null);
@@ -274,10 +280,10 @@ export default {
     const bookToDelete = ref(null);
     
     const { getCollections, createCollection, addBookToCollection, removeBookFromCollection } = useCollections();
-    const collections = ref(getCollections());
+    const collections = ref(shelfCollections());
 
     const refreshCollections = () => {
-      collections.value = getCollections();
+      collections.value = shelfCollections();
       selectedCollection.value = collections.value.find(c => c.id === selectedCollection.value?.id)
         ?? collections.value.find(c => c.id === 'all');
     };
@@ -324,6 +330,7 @@ export default {
     };
 
     const getCollectionBookCount = (collection) => {
+      if (collection.id === 'local') return localBooks.value.length;
       if (collection.id === 'all') {
         return props.books.length;
       } else if (collection.id === 'recent') {
@@ -337,6 +344,7 @@ export default {
     const filteredBooks = computed(() => {
       if (!selectedCollection.value) return props.books;
       
+      if (selectedCollection.value.id === 'local') return localBooks.value;
       if (selectedCollection.value.id === 'all') {
         return [...props.books].sort((a, b) => {
           const dateA = a.lastOpened ? new Date(a.lastOpened) : new Date(0);
@@ -414,7 +422,7 @@ export default {
       }
       
       // Refresh collections
-      collections.value = getCollections();
+      collections.value = shelfCollections();
     };
 
     const handleDeleteBook = (book) => {
@@ -428,7 +436,7 @@ export default {
       try {
         const book = bookToDelete.value;
         await removeLibraryBook(book);
-        collections.value = getCollections();
+        collections.value = shelfCollections();
         
         // Emit event to parent to update book list
         emit('book-deleted', book.id);

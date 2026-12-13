@@ -1,11 +1,10 @@
 import useBookStorage from "../useBookStorage.js";
-import useCollections from "../useCollections.js";
+import { importDetails, onlineCollectionFor, remoteFilename } from "../../services/library/bookSource.js";
 import { validateFile, validateURL } from "../../utils/security.js";
 import { fetchWithRetry } from "../../services/epubHttps/fetchWithRetry.js";
-import { readLimitedBlob } from "../../services/epubHttps/limitedResponse.js";
+import { MAX_FILE_SIZE, readLimitedBlob } from "../../services/epubHttps/limitedResponse.js";
 import { parseEpubArchive } from "../../services/epubProcesor/parseEpubArchive.js";
 
-const MAX_FILE_SIZE = 100 * 1024 * 1024;
 const ALLOWED_TYPES = ["application/epub+zip"];
 
 export function useBookLoader({
@@ -36,7 +35,7 @@ export function useBookLoader({
     spineItems,
   } = refs;
 
-  const loadEpub = async (file, { sourceUrl = null, intercepted = false, storedId = null } = {}) => {
+  const loadEpub = async (file, { sourceUrl = null, storedId = null } = {}) => {
     if (!file || busy) return false;
     busy = true;
     const shouldOpen = !!storedId || !chapters.value.length;
@@ -57,26 +56,26 @@ export function useBookLoader({
     try {
       if (shouldOpen) currentEpubUrl.value = sourceUrl;
 
+      if (file.size > MAX_FILE_SIZE) throw new Error("EPUB exceeds the 100 MB limit.");
       if (!validateFile(file, MAX_FILE_SIZE, ALLOWED_TYPES)) {
         throw new Error("Invalid EPUB file type or size");
       }
 
       loadingMessage.value = "Parsing book metadata...";
       if (sourceUrl) onlineLoadError.value = "";
+      const bytes = await file.arrayBuffer();
       const {
         metadata,
         cover,
         sidebarToc,
         chapterEntries,
         spineItems: parsedSpineItems,
-      } = await parseEpubArchive(file, makeUrl);
+      } = await parseEpubArchive(bytes, makeUrl);
 
       if (!chapterEntries.length) throw new Error("No readable chapters");
       let bookId = storedId;
-      let collectionId;
+      let collectionId = storedId && onlineCollectionFor(storedId);
       if (!bookId) {
-        const bytes = await file.arrayBuffer();
-
         const hash = Array.from(
           new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
           (b) => b.toString(16).padStart(2, "0"),
@@ -84,28 +83,19 @@ export function useBookLoader({
 
         bookId = "sha256:" + hash;
         const existing = await storage.getBook(bookId);
-        const onlineSource = sourceUrl;
 
         await storage.saveBook({
           ...existing,
           id: bookId,
           file,
-          sourceUrl: onlineSource || existing?.sourceUrl,
+          ...importDetails(existing, sourceUrl),
           title: metadata.title,
           author: metadata.creator,
           metadata,
           cover: cover || existing?.cover,
         });
 
-        if (onlineSource) {
-          const collections = useCollections();
-          let online = collections
-            .getCollections()
-            .find((c) => c.name === "Online Books");
-          if (!online) online = collections.createCollection("Online Books");
-          collectionId = online.id;
-          collections.addBookToCollection(collectionId, bookId);
-        }
+        if (sourceUrl) collectionId = onlineCollectionFor(bookId, true);
 
         localStorage.setItem("reader-has-imported", "true");
         await onSaved?.();
@@ -116,7 +106,7 @@ export function useBookLoader({
       // Only register new book resources after the previous book has been reset.
       urls.forEach(registerObjectUrl);
       urlsTransferred = true;
-      if (intercepted && sourceUrl) downloadableBook.value = { file, title: metadata.title, bookId, collectionId };
+      if (collectionId) downloadableBook.value = { file, title: metadata.title, bookId, collectionId };
       loadingMessage.value = "Rendering chapters...";
       chapters.value = chapterEntries;
       tableOfContents.value = sidebarToc;
@@ -139,7 +129,8 @@ export function useBookLoader({
       }
 
       addNotification({
-        message: "Failed to load book. Please check the EPUB file.",
+        message: error.name === "QuotaExceededError" ? "Insufficient space to save this book." :
+          error.message || "Failed to load book. Please check the EPUB file.",
         type: "error",
       });
       return false;
@@ -170,7 +161,7 @@ export function useBookLoader({
       onlineLoadError.value = "";
 
       const blob = await fetchWithRetry(url, 2, {
-        readResponse: response => readLimitedBlob(response, MAX_FILE_SIZE),
+        readResponse: response => readLimitedBlob(response),
         onRetry: ({ attempt, total }) => {
           loadingMessage.value = `Connection interrupted; retrying ${attempt}/${total}…`;
           loadingSubtitle.value = "The source server may be temporarily unavailable";
@@ -178,8 +169,8 @@ export function useBookLoader({
       });
 
       const opened = await loadEpub(
-        new File([blob], "downloaded.epub", { type: "application/epub+zip" }),
-        { sourceUrl: currentEpubUrl.value, intercepted: params.get("source") === "https-intercept" },
+        new File([blob], remoteFilename(url), { type: "application/epub+zip" }),
+        { sourceUrl: currentEpubUrl.value },
       );
       if (!opened && !onlineLoadError.value) {
         onlineLoadError.value = "The remote file could not be opened as an EPUB";

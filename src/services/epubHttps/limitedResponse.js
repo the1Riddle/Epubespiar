@@ -1,13 +1,16 @@
+export const MAX_FILE_SIZE = 100 * 1024 * 1024;
+
 /** Fail without retrying: a response larger than our safety budget is not transient. */
 const sizeLimitError = () =>
-  Object.assign(new Error("EPUB download exceeds size limit"), { retryable: false });
+  Object.assign(new Error("EPUB download exceeds size limit (100 MB)"), { retryable: false });
 
 /** Read remote EPUBs with a hard byte budget, even without Content-Length. */
-export async function readLimitedBlob(response, maxBytes = 100 * 1024 * 1024) {
+export async function readLimitedBlob(response, maxBytes = MAX_FILE_SIZE) {
   const declared = response.headers?.get("content-length");
   if (declared !== null && declared !== undefined && declared !== "") {
     const expected = Number(declared);
     if (Number.isFinite(expected) && expected > maxBytes) {
+      await response.body?.cancel?.().catch(() => {});
       throw sizeLimitError();
     }
   }

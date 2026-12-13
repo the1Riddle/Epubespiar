@@ -1,5 +1,4 @@
 import JSZip from "jszip";
-import { assertArchiveWithinLimits } from "./archiveLimits.js";
 import { parseAndProcessChapter } from "./processChapter.js";
 import { parseTableOfContents } from "./parseTableOfContents.js";
 import { resolvePath, resolveArchivePath } from "./pathUtils.js";
@@ -13,11 +12,7 @@ const parseOpfPath = (containerXml) => {
   return doc.querySelector("rootfile")?.getAttribute("full-path") || null;
 };
 
-export async function parseEpubArchive(file, createTrackedObjectUrl) {
-  const arrayBuffer = await file.arrayBuffer();
-  // Read standard central-directory sizes before extraction: JSZip's private
-  // _data fields are not stable across versions or EPUB producer variants.
-  assertArchiveWithinLimits(arrayBuffer);
+export async function parseEpubArchive(arrayBuffer, createTrackedObjectUrl) {
   const zip = await JSZip.loadAsync(arrayBuffer);
 
   const containerContent = await zip

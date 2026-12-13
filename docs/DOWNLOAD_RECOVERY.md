@@ -3,9 +3,9 @@
 ## Browser download UX
 
 After an HTTPS download is intercepted and its book opens, **Download EPUB** exports the same parsed File through
-the browser downloads API. Its suggested filename comes from the book title
-and ends in `.epub`. The validated copy can be saved offline. Local files, reader-page drops,
-and books reopened from the shelf have no download action.
+the browser downloads API. The suggested filename uses the EPUB filename from the
+URL when available and otherwise uses the book title. Unexported online books
+retain the download action when reopened offline. Local imports do not offer it.
 
 A completed reader download removes the book from **Online Books**. The library copy,
 reading position and other collections are retained. Cancelled or interrupted downloads
@@ -58,17 +58,15 @@ so tab-creation failures no longer destroy an otherwise valid download.
 
 ## EPUB archive validation
 
-The ZIP-bomb preflight now reads the **standard ZIP central directory** rather
-than depending on the private JSZip `_data.uncompressedSize` implementation.
-The existing 2,500-entry, 64-MiB-per-entry, and 256-MiB-total declared expanded
-size limits remain enforced. Multi-disk, ZIP64, and encrypted archives are
-rejected. This eliminates the `EPUB archive has unsupported size metadata`
-false rejection for normal EPUB ZIPs.
+Local files and fetched EPUBs share a 100 MiB input limit (shown as 100 MB).
+The reader checks declared response sizes and counts streamed bytes before parsing.
+JSZip handles ZIP parsing. Expanded sizes and entry counts are unrestricted,
+so small compressed books can still exhaust memory during extraction.
 
-The user-supplied `113374727.epub` (about 7.2 MiB compressed and 8.0 MiB
-expanded, 64 ZIP members) passed local ZIP integrity and central-directory
-checks and could be opened by JSZip 3.10.1. **The book itself is not committed
-to this repository.**
+Online Books contains intercepted books awaiting export. Reopen one from the
+shelf to save the stored bytes without contacting the source. A completed export
+keeps the book in All Books and preserves its reading position. Local Books
+uses the original import method, inferred from sourceUrl for older records.
 
 ## Test checklist
 

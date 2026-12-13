@@ -104,6 +104,10 @@ def main():
               return id;
             """)
             assert book_id
+            # Reopen from IndexedDB before exporting. The server rejects repeat requests.
+            driver.find_element(By.CSS_SELECTOR, '[aria-label="Open Bookshelf"]').click()
+            wait.until(conditions.element_to_be_clickable((By.CSS_SELECTOR, ".book-info"))).click()
+            wait.until(conditions.element_to_be_clickable(save))
             verify_save()
             wait.until(lambda d: d.execute_script("""
               const collections = JSON.parse(localStorage.getItem('epub_reader_collections'));
@@ -135,7 +139,7 @@ def main():
             paragraph = hosts[1].shadow_root.find_element(By.CSS_SELECTOR, "section#example p")
             assert paragraph.is_displayed() and paragraph.text == "Visible chapter text."
             assert not driver.find_elements(*save), "Picker-opened book offered a download"
-            print("PASS: intercepted HTTPS book can be saved; shelf and picker opens have no download")
+            print("PASS: intercepted HTTPS book can be saved; exported and picker books have no download")
 
 
 if __name__ == "__main__":
