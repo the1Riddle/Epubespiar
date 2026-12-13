@@ -9,6 +9,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let windowIndices = new Set();
   let anchor = 0;
   let anchorTop = 0;
+  let passageAnchor = null;
   let direction = 1;
   let destination = null;
   let frame = 0;
@@ -36,9 +37,28 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     return top(elements.get(index)) + container.value.scrollTop;
   }
 
+  function releasePassage() {
+    if (!passageAnchor) return;
+    observer.unobserve(passageAnchor.host);
+    passageAnchor = null;
+  }
+
   function compensate() {
     const root = container.value;
     if (!root || stopped || destination || !elements.has(anchor)) return;
+    // A lazy image can move text without moving the article. Keep the
+    // destination at its saved viewport offset until the user scrolls.
+    if (passageAnchor) {
+      const { node, offset, scrollTop } = passageAnchor;
+      if (node.isConnected && root.scrollTop === scrollTop) {
+        const shift = top(node) - offset;
+        if (Math.abs(shift) > 0.5) root.scrollTop += shift;
+        passageAnchor.scrollTop = root.scrollTop;
+        anchorTop = documentTop(anchor);
+        return;
+      }
+      releasePassage();
+    }
     const next = documentTop(anchor);
     const delta = next - anchorTop;
     if (Math.abs(delta) < 0.5) return;
@@ -164,7 +184,18 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (passage) offset = top(passage) - target.saved.blockOffset;
     if (node) offset = top(node);
     anchorTop = documentTop(target.index);
-    container.value.scrollTop += offset;
+    const root = container.value;
+    root.scrollTop += offset;
+    const point = node || passage;
+    if (point) {
+      // The article's minimum height can mask changes to its contents.
+      const host = shadow.host;
+      passageAnchor = {
+        node: point, host, scrollTop: root.scrollTop,
+        offset: node ? 0 : target.saved.blockOffset,
+      };
+      observer.observe(host);
+    }
     destination = null;
     previous = '';
     scroll();
@@ -172,6 +203,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   function scrollToChapter(index, fragment = null, saved = null) {
     if (!elements.has(index)) return;
+    releasePassage();
     destination = { index, fragment, saved };
     anchor = index;
     container.value.scrollTop += top(elements.get(index));
@@ -203,6 +235,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   onBeforeUnmount(() => {
     stopped = true;
     cancelAnimationFrame(frame);
+    releasePassage();
     observer.disconnect();
   });
 

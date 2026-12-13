@@ -73,6 +73,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.wait_for_timeout(400)
     print("Restored offset", offset(target))
     assert abs(offset(target)) <= 2
+    # Simulate a dimensionless illustration acquiring height after restoration.
+    # Keep the image inside the shadow tree of the *current* chapter.
+    def resize_illustration(height):
+        target.evaluate("""(passage, height) => {
+            const image = passage.getRootNode().getElementById('illustration')
+                || document.createElement('img');
+            image.id = 'illustration';
+            image.style.cssText = 'display:block;width:500px;height:' + height + 'px';
+            passage.before(image);
+        }""", height)
+        page.wait_for_timeout(200)
+
+    resize_illustration(1200)
+    assert abs(offset(target)) <= 2, offset(target)
     wrapper = page.locator(".content-wrapper")
     before = wrapper.evaluate("el => el.style.transform")
     page.keyboard.press("Alt+.")
@@ -80,6 +94,14 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     print("Zoom offset", offset(target))
     assert wrapper.evaluate("el => el.style.transform") != before
     assert abs(offset(target)) <= 2
+    resize_illustration(1500)
+    assert abs(offset(target)) <= 2, offset(target)
+    # A further layout change must not pull the user back after scrolling.
+    root.evaluate('el => el.scrollTop += 300')
+    page.wait_for_timeout(150)
+    assert abs(offset(target) + 300) <= 2
+    resize_illustration(1600)
+    assert offset(target) < -150
     page.keyboard.press("Alt+,")
     page.wait_for_timeout(350)
     root.evaluate('el=>el.scrollTop=0')
