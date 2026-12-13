@@ -82,14 +82,20 @@ export async function parseEpubArchive(arrayBuffer) {
   flattenToc(parsedToc);
 
   const titles = new Map(flatToc.map(item => [item.href.split("#")[0], item.label]));
-  const chapterEntries = spineItems.filter(item => zip.file(item.href)).map(({ href }, index) => ({
-    index, href, title: titles.get(href) || titles.get(href.split("/").pop()) || `Section ${index + 1}`,
-  }));
+  // Preserve manifest hrefs for bookmarks, but read the actual ZIP member.
+  const chapterEntries = [];
+  for (const { href } of spineItems) {
+    const archivePath = resolveArchivePath("", href, zip.files);
+    if (!archivePath || !zip.file(archivePath)) continue;
+    const index = chapterEntries.length;
+    const title = titles.get(href) || titles.get(href.split("/").pop()) || `Section ${index + 1}`;
+    chapterEntries.push({ index, href, archivePath, title });
+  }
 
   async function readChapter(index, acquire) {
-    const { href } = chapterEntries[index];
-    const raw = await zip.file(href).async("string");
-    const base = href.slice(0, Math.max(0, href.lastIndexOf("/")));
+    const { archivePath } = chapterEntries[index];
+    const raw = await zip.file(archivePath).async("string");
+    const base = archivePath.slice(0, Math.max(0, archivePath.lastIndexOf("/")));
     const content = await parseAndProcessChapter(raw, zip, base, acquire);
     const doc = new DOMParser().parseFromString(content, "text/html");
     const styles = Array.from(doc.querySelectorAll("style"), node => {

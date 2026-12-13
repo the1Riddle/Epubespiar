@@ -9,6 +9,8 @@ import zlib
 
 from playwright.sync_api import sync_playwright
 
+from chapter_paths import exercise_paths
+
 DIST = Path(__file__).resolve().parents[1] / "dist" / "chrome"
 
 
@@ -111,6 +113,17 @@ class InstalledPosition(unittest.TestCase):
                             self.assertEqual(page.evaluate('chrome.runtime.id'), extension_id)
                             print(page.evaluate('navigator.userAgent'), page.url)
                             exercise(page, path, zoom)
+                            if not sized and zoom == 100:
+                                page.keyboard.press('Control+End')
+                                page.locator('#book-content').wait_for(state='detached')
+                                exercise_paths(page, Path(tmp) / 'paths.epub')
+                                session = context.new_cdp_session(page)
+                                window = session.send('Runtime.evaluate', {'expression': 'window'})
+                                listeners = session.send('DOMDebugger.getEventListeners', {
+                                    'objectId': window['result']['objectId']
+                                })['listeners']
+                                self.assertEqual(sum(item['type'] == 'search-results'
+                                                     for item in listeners), 1)
                         finally:
                             context.close()
 

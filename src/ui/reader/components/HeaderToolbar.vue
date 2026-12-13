@@ -225,19 +225,18 @@ export default {
       }
     };
 
-    // Listen for search results from parent
+    const handleSearchResults = (event) => {
+      searchResults.value = event.detail;
+    };
+
     onMounted(() => {
       window.addEventListener('click', handleClickOutside);
-      window.addEventListener('search-results', (event) => {
-        searchResults.value = event.detail;
-      });
+      window.addEventListener('search-results', handleSearchResults);
     });
 
     onBeforeUnmount(() => {
       window.removeEventListener('click', handleClickOutside);
-      window.removeEventListener('search-results', (event) => {
-        searchResults.value = event.detail;
-      });
+      window.removeEventListener('search-results', handleSearchResults);
     });
 
     return {

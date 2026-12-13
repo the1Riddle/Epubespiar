@@ -45,6 +45,19 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.add_init_script("""(() => {
+      // Loading a book remounts the toolbar. Only its current handler should remain.
+      const handlers = new Set();
+      const add = window.addEventListener.bind(window);
+      const remove = window.removeEventListener.bind(window);
+      window.addEventListener = (type, fn, options) => {
+        if (type === 'search-results') handlers.add(fn);
+        return add(type, fn, options);
+      };
+      window.removeEventListener = (type, fn, options) => {
+        if (type === 'search-results') handlers.delete(fn);
+        return remove(type, fn, options);
+      };
+      window.toolbarHandlers = handlers;
       const active = new Set();
       const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
       URL.createObjectURL = blob => { const url = create(blob); active.add(url); return url; };
@@ -80,6 +93,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         page.keyboard.press('Control+End')
         page.locator('#book-content').wait_for(state='detached', timeout=5000)
         assert page.evaluate('activeUrls.size') == 0
+        assert page.evaluate('toolbarHandlers.size') == 1
         page.wait_for_function('connections === 0', timeout=5000)
         if jumps:
             print(name, path.stat().st_size, 'bytes', len(jumps), 'jumps')
