@@ -1,0 +1,119 @@
+"""Exercise the unpacked Chrome extension using only generated EPUBs."""
+import hashlib
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+import zipfile
+import zlib
+
+from playwright.sync_api import sync_playwright
+
+DIST = Path(__file__).resolve().parents[1] / "dist" / "chrome"
+
+
+def illustration():
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)))
+
+    header = struct.pack(">IIBBBBB", 500, 1200, 8, 2, 0, 0, 0)
+    pixels = (b"\x00" + b"\x4a\x80\x94" * 500) * 1200
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b""))
+
+
+def write_book(path, sized):
+    dimensions = ' width="500" height="1200"' if sized else ''
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as book:
+        book.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        book.writestr("META-INF/container.xml",
+                      '<container><rootfile full-path="book.opf"/></container>')
+        book.writestr("tall.png", illustration())
+        manifest = ['<item id="image" href="tall.png" media-type="image/png"/>']
+        spine = []
+        for i in range(48):
+            manifest.append(f'<item id="c{i}" href="c{i}.xhtml" media-type="application/xhtml+xml"/>')
+            spine.append(f'<itemref idref="c{i}"/>')
+            link = '<a href="c24.xhtml#passage">Jump to illustrated passage</a>' if i == 0 else ''
+            text = ''.join(f'<p>Paragraph {j} of chapter {i}</p>' for j in range(12 + i % 10))
+            book.writestr(f'c{i}.xhtml', f'<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+                          f'<h1>Chapter {i}</h1>{link}<img{dimensions} src="tall.png"/>'
+                          f'<p id="passage">Unique passage {i}</p>{text}</body></html>')
+        book.writestr('book.opf', '<package><metadata><title>Illustrated</title></metadata><manifest>'
+                      + ''.join(manifest) + '</manifest><spine>' + ''.join(spine) + '</spine></package>')
+
+
+def offset(page, zoom):
+    target = page.locator('#chapter-24 #passage')
+    target.wait_for()
+    assert target.inner_text() == "Unique passage 24"
+    image = page.locator('#chapter-24 img')
+    image.evaluate("img => img.decode()")
+    page.wait_for_function("""height => {
+      const img = document.querySelector('#chapter-24 .chapter-content-host')
+        ?.shadowRoot?.querySelector('img');
+      return img?.naturalHeight === 1200 && Math.abs(img.getBoundingClientRect().height - height) < 1;
+    }""", arg=1200 * zoom / 100)
+    page.wait_for_timeout(400)
+    return target.evaluate("""el => el.getBoundingClientRect().top -
+        document.querySelector('#book-content').getBoundingClientRect().top""")
+
+
+def exercise(page, path, zoom):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.set_default_timeout(15000)
+    page.locator("input.hidden-input").set_input_files(path)
+    page.get_by_text("Jump to illustrated passage", exact=True).click()
+    page.locator('#chapter-24 #passage').wait_for()
+    if zoom == 110:
+        page.get_by_title('Zoom In', exact=True).click()
+    before = offset(page, zoom)
+    key = 'sha256:' + hashlib.sha256(path.read_bytes()).hexdigest()
+    page.wait_for_function("""async key => {
+      const result = await chrome.storage.local.get('readerReadingPositions');
+      const pos = result.readerReadingPositions?.[key];
+      return pos?.chapterHref === 'c24.xhtml' && pos.block === 1 && Math.abs(pos.blockOffset) <= 2;
+    }""", arg=key, polling=100)
+    # Match the reproduction pause after navigation and the first storage write.
+    page.wait_for_timeout(1300)
+    page.reload()
+    page.locator('.book-info').first.click()
+    after = offset(page, zoom)
+    print(f'{path.name} {zoom}% before={before:.3f}px restored={after:.3f}px')
+    assert max(abs(before), abs(after), abs(after - before)) <= 2, (before, after)
+    page.locator('#book-content').evaluate("root => root.scrollTop += 250")
+    moved = offset(page, zoom)
+    assert abs(moved - after + 250) <= 2, moved
+    assert not errors, errors
+
+
+class InstalledPosition(unittest.TestCase):
+    def test_restore(self):
+        with sync_playwright() as p:
+            for sized in (False, True):
+                for zoom in (100, 110):
+                    with self.subTest(sized=sized, zoom=zoom), tempfile.TemporaryDirectory() as tmp:
+                        path = Path(tmp) / ('sized.epub' if sized else 'unsized.epub')
+                        write_book(path, sized)
+                        context = p.chromium.launch_persistent_context(
+                            str(Path(tmp) / 'profile'), channel='chromium', headless=True,
+                            viewport={'width': 1280, 'height': 800},
+                            args=[f'--disable-extensions-except={DIST}', f'--load-extension={DIST}'])
+                        try:
+                            worker = (context.service_workers[0] if context.service_workers else
+                                      context.wait_for_event('serviceworker', timeout=20000))
+                            self.assertTrue(worker.url.startswith('chrome-extension://'))
+                            extension_id = worker.url.split('/')[2]
+                            page = context.new_page()
+                            page.goto(f'chrome-extension://{extension_id}/reader.html')
+                            self.assertEqual(page.evaluate('chrome.runtime.id'), extension_id)
+                            print(page.evaluate('navigator.userAgent'), page.url)
+                            exercise(page, path, zoom)
+                        finally:
+                            context.close()
+
+
+if __name__ == '__main__':
+    unittest.main()
