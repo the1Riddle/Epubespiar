@@ -29,12 +29,31 @@ also removes the memory savings of chapter eviction.
 
 ## Verification
 
-Run `node --test tests/*.mjs`. With the Vite dev server running and Playwright
-Chromium installed, run `python tests/continuous_reader.py`. Set `READER_URL`
-and `CHROMIUM_BIN` to override the server URL and browser executable.
-The test creates 500 synthetic chapters, measures startup and JavaScript heap
-after garbage collection, then checks fragment navigation, layout corrections,
-reopening, zoom, bidirectional scrolling and full rendering.
+Run `node --test tests/*.mjs` for the unit suite. With the Vite dev server
+running and Playwright browsers installed, run the following from the repository root.
+
+```sh
+python tests/continuous_reader.py
+BROWSER=firefox python tests/continuous_reader.py
+python tests/reader_stress.py
+BROWSER=firefox python tests/reader_stress.py
+```
+
+Set `READER_URL` to override the default server at `http://localhost:8080`.
+Set `CHROMIUM_BIN` to use a system Chromium executable.
+
+The continuous reader test creates 500 synthetic chapters. It queues a scroll
+frame while the preceding chapter grows, then checks fragment navigation,
+position restoration and zoom within two CSS pixels. It exercises scrolling
+in both directions and the full rendering option. Chromium also reports
+JavaScript heap after garbage collection.
+
+The stress test creates a 1,000-chapter EPUB and an illustrated EPUB of about
+96 MiB in a temporary directory. It jumps between distant chapters, decodes
+images and opens and closes 50 additional books in an isolated browser profile.
+It tracks calls to open and close IndexedDB connections and create and revoke
+Blob URLs. These checks cover resource ownership and cannot establish that
+all browser allocations have been reclaimed.
 
 These measurements exclude browser process and GPU memory. The original archive
 stays in memory while open. A single exceptionally large chapter or image can

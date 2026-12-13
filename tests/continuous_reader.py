@@ -26,7 +26,8 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     path = Path(tmp) / 'book.epub'
     count = 500
     fixture(path, count)
-    browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'), args=['--no-sandbox'])
+    firefox = os.getenv('BROWSER') == 'firefox'
+    browser = p.firefox.launch() if firefox else p.chromium.launch(executable_path=os.getenv('CHROMIUM_BIN'))
     page = browser.new_page()
     page.set_default_timeout(8000)
     errors = []
@@ -43,9 +44,10 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     chapters.first.wait_for(timeout=60000)
     print('First chapter (ms)', page.evaluate('performance.now()-start'))
     page.wait_for_timeout(600)
-    session = page.context.new_cdp_session(page)
-    session.send('HeapProfiler.collectGarbage')
-    print('Mounted', chapters.count(), 'Heap', session.send('Runtime.getHeapUsage')['usedSize'])
+    if not firefox:
+        session = page.context.new_cdp_session(page)
+        session.send('HeapProfiler.collectGarbage')
+        print('Mounted', chapters.count(), 'Heap', session.send('Runtime.getHeapUsage')['usedSize'])
     assert chapters.count() <= 7
     page.locator('#chapter-0 a').click()
     target = page.locator('#chapter-498 #end')
@@ -56,7 +58,11 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         return el.bounding_box()['y'] - root.bounding_box()['y']
     print('Jump offset', offset(target))
     assert abs(offset(target)) <= 2
-    page.locator('#chapter-497').evaluate("el => el.style.paddingTop='500px'")
+    # Force a scroll frame to run before the preceding resize is delivered.
+    page.locator('#chapter-497').evaluate("""el => {
+        document.querySelector('#book-content').dispatchEvent(new Event('scroll'));
+        el.style.paddingTop = '4500px';
+    }""")
     page.wait_for_timeout(200)
     print('After resize', offset(target))
     assert abs(offset(target)) <= 2

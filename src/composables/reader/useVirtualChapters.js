@@ -8,6 +8,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   const heights = new Map();
   let windowIndices = new Set();
   let anchor = 0;
+  let anchorTop = 0;
   let direction = 1;
   let destination = null;
   let frame = 0;
@@ -28,25 +29,28 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     return lo;
   }
 
-  const observer = new ResizeObserver(entries => {
+  // A scroll frame can run before ResizeObserver delivers a new height.
+  // Reconcile the previous chapter's document coordinate before hit testing,
+  // so expanding a preceding article cannot become a navigation event.
+  function documentTop(index) {
+    return top(elements.get(index)) + container.value.scrollTop;
+  }
+
+  function compensate() {
+    const root = container.value;
+    if (!root || stopped || destination || !elements.has(anchor)) return;
+    const next = documentTop(anchor);
+    const delta = next - anchorTop;
+    if (Math.abs(delta) < 0.5) return;
+    anchorTop = next;
+    root.scrollTop += delta;
+  }
+
+  const observer = new ResizeObserver(() => {
     if (!container.value || stopped) return;
-    let delta = 0;
-    for (const { target } of entries) {
-      const index = Number(target.dataset.chapterIndex);
-      const height = target.offsetHeight;
-      const old = heights.get(index);
-      if (old && index < anchor) delta += height - old;
-      heights.set(index, height);
-    }
     updateHeight();
+    nextTick(compensate);
     scroll();
-    if (delta) {
-      const root = container.value;
-      const adjusted = root.scrollTop + delta * props.zoomLevel;
-      nextTick(() => {
-        if (container.value === root) root.scrollTop = adjusted;
-      });
-    }
   });
 
   function setChapterRef(index, el) {
@@ -106,14 +110,19 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let previous = '';
   function scroll() {
     if (frame || destination) return;
-    frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(async () => {
+      // Commit the new scroll range before compensation near the end of the book.
+      updateHeight();
+      await nextTick();
       frame = 0;
       const root = container.value;
-      if (!root || !elements.size || destination) return;
+      if (stopped || !root || !elements.size || destination) return;
+      compensate();
       const first = indexAt(0);
       const last = indexAt(root.clientHeight);
       if (first !== anchor) direction = first > anchor ? 1 : -1;
       anchor = first;
+      anchorTop = documentTop(first);
       const key = [first, last, props.fullBook].join('/');
       if (previous !== key) refresh(first, last);
       previous = key;
@@ -154,10 +163,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     let offset = top(el) + (target.saved?.chapterProgress || 0) * el.getBoundingClientRect().height;
     if (passage) offset = top(passage) - target.saved.blockOffset;
     if (node) offset = top(node);
-    // This absolute jump already includes every box mounted in the same frame.
-    for (const [index, article] of elements) {
-      if (index < target.index) heights.set(index, article.offsetHeight);
-    }
+    anchorTop = documentTop(target.index);
     container.value.scrollTop += offset;
     destination = null;
     previous = '';

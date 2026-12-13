@@ -36,11 +36,9 @@ export default function useBookStorage() {
   };
 
   const saveBook = async (bookData) => {
+    const db = await openDatabase();
     try {
-      const db = await openDatabase();
       const transaction = db.transaction([STORE_NAME], "readwrite");
-      transaction.onabort = () =>
-        console.error("Book transaction aborted", transaction.error);
       const store = transaction.objectStore(STORE_NAME);
 
       const cleanMetadata = bookData.metadata
@@ -82,7 +80,7 @@ export default function useBookStorage() {
         metadata: cleanMetadata,
       };
 
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const request = store.put(bookRecord);
 
         transaction.oncomplete = () => {
@@ -96,18 +94,18 @@ export default function useBookStorage() {
     } catch (error) {
       console.error("Error saving book:", error);
       throw error;
+    } finally {
+      db.close();
     }
   };
 
   const getBook = async (bookId) => {
+    const db = await openDatabase();
     try {
-      const db = await openDatabase();
       const transaction = db.transaction([STORE_NAME], "readonly");
-      transaction.onabort = () =>
-        console.error("Book transaction aborted", transaction.error);
       const store = transaction.objectStore(STORE_NAME);
 
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const request = store.get(bookId);
 
         transaction.oncomplete = () => {
@@ -121,6 +119,8 @@ export default function useBookStorage() {
     } catch (error) {
       console.error("Error getting book:", error);
       throw error;
+    } finally {
+      db.close();
     }
   };
 
@@ -167,16 +167,14 @@ export default function useBookStorage() {
   };
 
   const updateBook = async (bookId, updates) => {
+    const db = await openDatabase();
     try {
-      const db = await openDatabase();
       const transaction = db.transaction([STORE_NAME], "readwrite");
-      transaction.onabort = () =>
-        console.error("Book transaction aborted", transaction.error);
       const store = transaction.objectStore(STORE_NAME);
 
       const getRequest = store.get(bookId);
 
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         transaction.onabort = () => reject(transaction.error || new Error("Book update aborted"));
         getRequest.onsuccess = () => {
           const book = getRequest.result;
@@ -205,6 +203,8 @@ export default function useBookStorage() {
     } catch (error) {
       console.error("Error updating book:", error);
       throw error;
+    } finally {
+      db.close();
     }
   };
 
@@ -222,14 +222,12 @@ export default function useBookStorage() {
   };
 
   const deleteBook = async (bookId) => {
+    const db = await openDatabase();
     try {
-      const db = await openDatabase();
       const transaction = db.transaction([STORE_NAME], "readwrite");
-      transaction.onabort = () =>
-        console.error("Book transaction aborted", transaction.error);
       const store = transaction.objectStore(STORE_NAME);
 
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const request = store.delete(bookId);
 
         transaction.oncomplete = () => {
@@ -243,18 +241,18 @@ export default function useBookStorage() {
     } catch (error) {
       console.error("Error deleting book:", error);
       throw error;
+    } finally {
+      db.close();
     }
   };
 
   const clearAllBooks = async () => {
+    const db = await openDatabase();
     try {
-      const db = await openDatabase();
       const transaction = db.transaction([STORE_NAME], "readwrite");
-      transaction.onabort = () =>
-        console.error("Book transaction aborted", transaction.error);
       const store = transaction.objectStore(STORE_NAME);
 
-      return new Promise((resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const request = store.clear();
 
         transaction.oncomplete = () => {
@@ -268,6 +266,8 @@ export default function useBookStorage() {
     } catch (error) {
       console.error("Error clearing books:", error);
       throw error;
+    } finally {
+      db.close();
     }
   };
 
