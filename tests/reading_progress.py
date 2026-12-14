@@ -1,6 +1,8 @@
 """Check the toolbar through lazy chapter expansion, reverse scroll and legacy restore."""
 import zipfile
 
+from playwright.sync_api import expect
+
 
 def check_progress(page, path):
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as book:
@@ -43,10 +45,10 @@ def check_progress(page, path):
         });
         root.scrollTop = 0;
     }""")
-    page.wait_for_function('readPercent() === 1')
-    page.evaluate('window.trace = [1]')
+    expect(page.locator('.page-indicator')).to_have_text('1 of 100%')
+    page.evaluate('() => { window.trace = [1] }')
     for index in range(1, 7):
-        prior = page.evaluate("readPercent()")
+        prior = page.evaluate("() => readPercent()")
         article = page.locator(f'#chapter-{index}')
         article.evaluate('el => el.scrollIntoView()')
         article.locator('h1').wait_for()
@@ -55,21 +57,21 @@ def check_progress(page, path):
             root = page.locator('#book-content')
             root.evaluate('el => el.scrollTop += 3200')
             page.wait_for_function('previous => readPercent() > previous', arg=prior + 5)
-            before = page.evaluate('readPercent()')
+            before = page.evaluate('() => readPercent()')
             article.locator('p').last.evaluate("el => el.style.height = '6000px'")
             page.wait_for_timeout(200)
-            assert page.evaluate('readPercent()') >= before
+            assert page.evaluate('() => readPercent()') >= before
         page.wait_for_timeout(120)
     root = page.locator('#book-content')
     root.evaluate('el => el.scrollTop = el.scrollHeight')
-    page.wait_for_function('readPercent() === 100')
+    expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
     page.locator('#chapter-9 h1').wait_for()
     page.wait_for_timeout(250)
-    trace = page.evaluate('window.trace')
+    trace = page.evaluate('() => window.trace')
     print('Forward progress', trace)
     assert trace == sorted(trace) and trace[-1] == 100 and len(trace) >= 7
     assert root.evaluate('el => el.scrollHeight - el.clientHeight - el.scrollTop <= 1')
     root.evaluate('el => el.scrollTop -= 500')
-    page.wait_for_function('readPercent() < 100')
+    expect(page.locator('.page-indicator')).not_to_have_text('100 of 100%')
     root.evaluate('el => el.scrollTop = 0')
-    page.wait_for_function('readPercent() === 1')
+    expect(page.locator('.page-indicator')).to_have_text('1 of 100%')
