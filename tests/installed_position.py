@@ -128,6 +128,45 @@ def check_last_opened(page, path):
     print('Last opened dates, recent books and ordering passed')
 
 
+def check_recent_limits(page):
+    # Add 100 entries between the two existing visits in this temporary profile.
+    page.evaluate("""() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('EpubReaderDB');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction('books', 'readwrite');
+            const books = tx.objectStore('books');
+            for (let i = 1; i <= 100; i++) {
+                books.add({id: 'test-' + i, title: 'A long sample book title ' + i,
+                    author: 'Example Author', lastOpened: new Date(Date.now() - i * 60000).toISOString()});
+            }
+            tx.oncomplete = () => { db.close(); resolve(); };
+            tx.onabort = () => reject(tx.error);
+        };
+    })""")
+    page.reload()
+    recent = page.locator('.collection-item').filter(has_text='Recently Opened')
+    recent.click()
+    titles = page.locator('.book-title')
+    for width, height, limit in [(1366, 768, 14), (390, 844, 4), (320, 640, 4), (1920, 1080, 14)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        expect(titles).to_have_text(['Illustrated'] + [
+            f'A long sample book title {i}' for i in range(1, limit)])
+        if width < 1024:
+            page.locator('.collections-toggle-mobile').click()
+        expect(recent.locator('.collection-count')).to_have_text(str(limit))
+        if width < 1024:
+            recent.click()
+        page.wait_for_function("""() => {
+            const shelf = document.querySelector('.books-container');
+            return shelf.scrollHeight <= shelf.clientHeight + 1;
+        }""", timeout=3000)
+    page.get_by_text('All Books', exact=True).click()
+    expect(titles).to_have_count(102)
+    print('Responsive recent book limits and full library passed')
+
+
 class InstalledPosition(unittest.TestCase):
     def test_restore(self):
         with sync_playwright() as p:
@@ -152,6 +191,7 @@ class InstalledPosition(unittest.TestCase):
                             exercise(page, path, zoom)
                             if sized and zoom == 110:
                                 check_last_opened(page, Path(tmp) / "paths.epub")
+                                check_recent_limits(page)
                             if sized and zoom == 100:
                                 page.keyboard.press("Control+End")
                                 page.locator("#book-content").wait_for(state="detached")

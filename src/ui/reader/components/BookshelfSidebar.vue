@@ -94,7 +94,7 @@
               <span>Upload an EPUB file to get started</span>
             </div>
 
-            <div v-else class="books-grid">
+            <div v-else class="books-grid" :class="{ 'recent-grid': selectedCollection?.id === 'recent' }">
               <div 
                 v-for="book in filteredBooks" 
                 :key="book.id"
@@ -340,7 +340,15 @@ export default {
     const recentBooks = computed(() => {
       const cutoff = new Date(now.value);
       cutoff.setDate(cutoff.getDate() - 7);
-      return props.books.filter(book => book.lastOpened && new Date(book.lastOpened) > cutoff);
+      // Storage returns newest first. Stop once the visible shelf is full.
+      const limit = isMobile.value ? 4 : 14;
+      const recent = [];
+      for (const book of props.books) {
+        if (!book.lastOpened || new Date(book.lastOpened) <= cutoff) break;
+        recent.push(book);
+        if (recent.length === limit) break;
+      }
+      return recent;
     });
 
     const getCollectionBookCount = (collection) => {
@@ -992,6 +1000,37 @@ export default {
   
   .collections-sidebar.mobile-nested .close-collections-mobile {
     display: flex;
+  }
+}
+
+/* Two rows of 2:3 covers share the height left after controls and book details. */
+.recent-grid {
+  --columns: 2;
+  grid-template-columns: repeat(var(--columns), minmax(0, clamp(90px, 33vh - 140px, 200px)));
+  gap: 16px;
+  justify-content: center;
+}
+
+.recent-grid .book-info {
+  padding: 6px 2px;
+}
+
+@media (max-height: 680px) {
+  .recent-grid .book-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .recent-grid {
+    grid-template-columns: repeat(4, minmax(0, 180px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .recent-grid {
+    --columns: 7;
   }
 }
 
