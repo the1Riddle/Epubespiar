@@ -95,9 +95,11 @@ export function useBookLoader({
         if (sourceUrl) collectionId = onlineCollectionFor(bookId, true);
 
         localStorage.setItem("reader-has-imported", "true");
-        await onSaved?.();
       }
-      if (!shouldOpen) return true;
+      if (!shouldOpen) {
+        await onSaved?.();
+        return true;
+      }
       resetReaderState();
       manager.value = createChapterManager(readChapter);
       opened = true;
@@ -110,6 +112,13 @@ export function useBookLoader({
       currentBookKey.value = bookId;
       manager.value.position = await restoreReadingPosition(metadata);
 
+      // Imports can be shelf-only. Record a visit only after the reader opens
+      // the book, and keep it readable if the metadata write fails.
+      try {
+        await storage.updateBook(bookId, { lastOpened: new Date().toISOString() });
+      } catch {
+        addNotification({ message: "Could not save the last opened time.", type: "error" });
+      }
       onOpened?.();
       addNotification({
         message: `Loaded: ${metadata.title} — ${metadata.creator}`,

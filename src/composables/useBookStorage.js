@@ -75,7 +75,7 @@ export default function useBookStorage() {
         sourceUrl: bookData.sourceUrl || null,
         progress: bookData.progress || 0,
         currentChapter: bookData.currentChapter || 0,
-        lastOpened: bookData.lastOpened || new Date().toISOString(),
+        lastOpened: bookData.lastOpened ?? null,
         addedDate: bookData.addedDate || new Date().toISOString(),
         metadata: cleanMetadata,
       };

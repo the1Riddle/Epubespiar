@@ -1,4 +1,5 @@
 """Exercise the unpacked Chrome extension using only generated EPUBs."""
+from datetime import datetime, timedelta, timezone
 import hashlib
 from pathlib import Path
 import struct
@@ -7,9 +8,9 @@ import unittest
 import zipfile
 import zlib
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
-from chapter_paths import exercise_paths
+from chapter_paths import exercise_paths, write_book as write_paths
 from reader_controls import check_controls
 from publisher_styles import check_publisher_styles
 from reading_progress import check_progress
@@ -94,6 +95,39 @@ def exercise(page, path, zoom):
     assert not errors, errors
 
 
+def check_last_opened(page, path):
+    # Illustrated was just opened. Move beyond the seven-day recent window.
+    future = datetime.now(timezone.utc) + timedelta(days=10)
+    page.clock.set_fixed_time(future)
+    shelf = page.get_by_title('Open Bookshelf', exact=True).first
+    books = page.locator('.book-info')
+    recent = page.locator('.collection-item').filter(has_text='Recently Opened')
+    write_paths(path)
+    shelf.click()
+    page.locator('.file-input-hidden').set_input_files(path)
+    paths = books.filter(has_text='Paths')
+    expect(paths).to_be_visible()
+    expect(paths.locator('.last-opened')).to_have_count(0)
+    expect(recent.locator('.collection-count')).to_have_text('0')
+
+    paths.click()
+    page.locator('#chapter-0 h1').filter(has_text='start.xhtml').wait_for()
+    page.clock.set_fixed_time(future + timedelta(days=1))
+    shelf.click()
+    expect(books.first).to_contain_text('Paths')
+    expect(books.first.locator('.last-opened')).to_have_text('1d ago')
+    books.filter(has_text='Illustrated').click()
+    page.locator('#chapter-24 #passage').wait_for()
+    shelf.click()
+    expect(recent.locator('.collection-count')).to_have_text('2')
+    page.reload()
+    recent.click()
+    expect(books).to_have_count(2)
+    expect(books.first).to_contain_text('Illustrated')
+    expect(books.first.locator('.last-opened')).to_have_text('Just now')
+    print('Last opened dates, recent books and ordering passed')
+
+
 class InstalledPosition(unittest.TestCase):
     def test_restore(self):
         with sync_playwright() as p:
@@ -116,6 +150,8 @@ class InstalledPosition(unittest.TestCase):
                             self.assertEqual(page.evaluate('chrome.runtime.id'), extension_id)
                             print(page.evaluate('navigator.userAgent'), page.url)
                             exercise(page, path, zoom)
+                            if sized and zoom == 110:
+                                check_last_opened(page, Path(tmp) / "paths.epub")
                             if sized and zoom == 100:
                                 page.keyboard.press("Control+End")
                                 page.locator("#book-content").wait_for(state="detached")

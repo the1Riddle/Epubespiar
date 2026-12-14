@@ -329,15 +329,26 @@ export default {
       }
     };
 
+    const now = ref(Date.now());
+    watch(() => props.isOpen, (open, _, onCleanup) => {
+      if (!open) return;
+      now.value = Date.now();
+      const timer = setInterval(() => { now.value = Date.now(); }, 60000);
+      onCleanup(() => clearInterval(timer));
+    }, { immediate: true });
+
+    const recentBooks = computed(() => {
+      const cutoff = new Date(now.value);
+      cutoff.setDate(cutoff.getDate() - 7);
+      return props.books.filter(book => book.lastOpened && new Date(book.lastOpened) > cutoff);
+    });
+
     const getCollectionBookCount = (collection) => {
       if (collection.id === 'local') return localBooks.value.length;
       if (collection.id === 'all') {
         return props.books.length;
-      } else if (collection.id === 'recent') {
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-        return props.books.filter(b => new Date(b.lastOpened) > oneWeekAgo).length;
       }
+      if (collection.id === 'recent') return recentBooks.value.length;
       return collection.bookIds?.length || 0;
     };
 
@@ -345,20 +356,10 @@ export default {
       if (!selectedCollection.value) return props.books;
       
       if (selectedCollection.value.id === 'local') return localBooks.value;
-      if (selectedCollection.value.id === 'all') {
-        return [...props.books].sort((a, b) => {
-          const dateA = a.lastOpened ? new Date(a.lastOpened) : new Date(0);
-          const dateB = b.lastOpened ? new Date(b.lastOpened) : new Date(0);
-          return dateB - dateA;
-        });
-      } else if (selectedCollection.value.id === 'recent') {
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-        return props.books
-          .filter(b => new Date(b.lastOpened) > oneWeekAgo)
-          .sort((a, b) => new Date(b.lastOpened) - new Date(a.lastOpened));
-      }
-      
+      // Storage returns books sorted by most recent opening first.
+      if (selectedCollection.value.id === 'all') return props.books;
+      if (selectedCollection.value.id === 'recent') return recentBooks.value;
+
       const bookIds = selectedCollection.value.bookIds || [];
       return props.books.filter(b => bookIds.includes(b.id));
     });
@@ -452,8 +453,7 @@ export default {
     const formatDate = (date) => {
       if (!date) return '';
       const d = new Date(date);
-      const now = new Date();
-      const diffMs = now - d;
+      const diffMs = now.value - d;
       const diffMins = Math.floor(diffMs / 60000);
       const diffHours = Math.floor(diffMs / 3600000);
       const diffDays = Math.floor(diffMs / 86400000);
