@@ -10,6 +10,7 @@ import zlib
 from playwright.sync_api import sync_playwright
 
 from chapter_paths import exercise_paths
+from reader_controls import check_controls
 
 DIST = Path(__file__).resolve().parents[1] / "dist" / "chrome"
 
@@ -124,6 +125,12 @@ class InstalledPosition(unittest.TestCase):
                                 })['listeners']
                                 self.assertEqual(sum(item['type'] == 'search-results'
                                                      for item in listeners), 1)
+                                controls = context.new_page()
+                                controls.add_init_script('delete window.Sanitizer; delete Element.prototype.setHTML')
+                                controls.goto(f'chrome-extension://{extension_id}/reader.html')
+                                assert controls.evaluate("typeof Sanitizer") == "undefined"
+                                check_controls(controls, Path(tmp) / 'controls.epub')
+                                print('Fallback chapter rendering, panel buttons and shortcuts passed')
                         finally:
                             context.close()
 
