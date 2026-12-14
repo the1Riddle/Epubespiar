@@ -96,8 +96,8 @@ def exercise(page, path, zoom):
 
 
 def check_last_opened(page, path):
-    # Illustrated was just opened. Move beyond the seven-day recent window.
-    future = datetime.now(timezone.utc) + timedelta(days=10)
+    # Illustrated should remain in Recents even after a long break.
+    future = datetime.now(timezone.utc) + timedelta(days=90)
     page.clock.set_fixed_time(future)
     shelf = page.get_by_title('Open Bookshelf', exact=True).first
     books = page.locator('.book-info')
@@ -108,7 +108,12 @@ def check_last_opened(page, path):
     paths = books.filter(has_text='Paths')
     expect(paths).to_be_visible()
     expect(paths.locator('.last-opened')).to_have_count(0)
-    expect(recent.locator('.collection-count')).to_have_text('0')
+    expect(page.get_by_text('Local Books', exact=True)).to_have_count(0)
+    expect(recent.locator('.collection-count')).to_have_text('1')
+    recent.click()
+    expect(page.locator('.book-title')).to_have_text(['Illustrated'])
+    page.get_by_text('All Books', exact=True).click()
+    expect(books).to_have_count(2)
 
     paths.click()
     page.locator('#chapter-0 h1').filter(has_text='start.xhtml').wait_for()

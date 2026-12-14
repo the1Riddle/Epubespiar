@@ -250,7 +250,6 @@
 
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { sourceOf } from "../../../services/library/bookSource.js";
 import useCollections, { COLLECTIONS_KEY, COLLECTIONS_CHANGED } from '../../../composables/useCollections';
 import { removeLibraryBook } from '../../../services/library/bookData.js';
 
@@ -266,11 +265,9 @@ export default {
     const showCollections = ref(true);
     const isMobile = ref(false);
     const selectedCollection = ref(null);
-    const shelfCollections = () => [
-      ...getCollections().map(c => c.name === 'Online Books' ? { ...c, isDefault: true } : c),
-      { id: 'local', name: 'Local Books', isDefault: true }
-    ];
-    const localBooks = computed(() => props.books.filter(book => sourceOf(book) === 'local'));
+    const shelfCollections = () => getCollections().map(c =>
+      c.name === 'Online Books' ? { ...c, isDefault: true } : c
+    );
     const showNewCollectionDialog = ref(false);
     const newCollectionName = ref('');
     const collectionNameInput = ref(null);
@@ -338,21 +335,12 @@ export default {
     }, { immediate: true });
 
     const recentBooks = computed(() => {
-      const cutoff = new Date(now.value);
-      cutoff.setDate(cutoff.getDate() - 7);
-      // Storage returns newest first. Stop once the visible shelf is full.
+      // Storage sorts by last opening, with unread imports at the end.
       const limit = isMobile.value ? 4 : 14;
-      const recent = [];
-      for (const book of props.books) {
-        if (!book.lastOpened || new Date(book.lastOpened) <= cutoff) break;
-        recent.push(book);
-        if (recent.length === limit) break;
-      }
-      return recent;
+      return props.books.slice(0, limit).filter(book => book.lastOpened);
     });
 
     const getCollectionBookCount = (collection) => {
-      if (collection.id === 'local') return localBooks.value.length;
       if (collection.id === 'all') {
         return props.books.length;
       }
@@ -363,7 +351,6 @@ export default {
     const filteredBooks = computed(() => {
       if (!selectedCollection.value) return props.books;
       
-      if (selectedCollection.value.id === 'local') return localBooks.value;
       // Storage returns books sorted by most recent opening first.
       if (selectedCollection.value.id === 'all') return props.books;
       if (selectedCollection.value.id === 'recent') return recentBooks.value;

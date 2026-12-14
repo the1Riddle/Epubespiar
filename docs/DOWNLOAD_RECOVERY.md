@@ -65,8 +65,9 @@ so small compressed books can still exhaust memory during extraction.
 
 Online Books contains intercepted books awaiting export. Reopen one from the
 shelf to save the stored bytes without contacting the source. A completed export
-keeps the book in All Books and preserves its reading position. Local Books
-uses the original import method, inferred from sourceUrl for older records.
+keeps the book in All Books and preserves its reading position. Local imports
+also appear in All Books. Recently Opened shows the last 14 books on desktop
+or 4 on mobile, regardless of how long ago they were opened.
 
 ## Test checklist
 
