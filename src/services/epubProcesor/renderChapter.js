@@ -6,6 +6,8 @@ const svgTags = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
 const svgAttributes = ['viewBox', 'preserveAspectRatio', 'width', 'height', 'x', 'y',
   'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill',
   'stroke', 'stroke-width', 'transform'];
+// Publisher styles often select semantic attributes instead of classes.
+const selectorAttributes = ['id', 'class', 'role', 'epub:type'];
 let chapterSanitizer;
 
 function nativeSanitizer() {
@@ -13,8 +15,8 @@ function nativeSanitizer() {
   const sanitizer = new Sanitizer('default');
   sanitizer.removeAttribute('srcset');
   for (const name of blocked) sanitizer.removeElement(name);
-  // IDs and classes support fragment navigation, author CSS and highlighted code.
-  for (const name of ['id', 'class', 'style', 'name']) sanitizer.allowAttribute(name);
+  sanitizer.setDataAttributes(true);
+  for (const name of [...selectorAttributes, 'style', 'name']) sanitizer.allowAttribute(name);
   sanitizer.allowElement({ name: 'img', attributes: ['src', 'alt', 'width', 'height', 'title'] });
   for (const name of svgTags) {
     const attributes = name === 'image' ? [...svgAttributes, 'href'] : svgAttributes;
@@ -35,8 +37,27 @@ const htmlTags = new Set((
   's sub sup small mark abbr time ruby rt rp bdi bdo wbr ol ul li dl dt dd ' +
   'table caption thead tbody tfoot tr th td colgroup col'
 ).split(' '));
-const attributes = new Set(['id', 'class', 'title', 'lang', 'dir', 'alt', 'width',
+const attributes = new Set([...selectorAttributes, 'title', 'lang', 'dir', 'alt', 'width',
   'height', 'colspan', 'rowspan', 'start']);
+
+// Keep layout and typography on the compatibility path without copying
+// URL-bearing declarations such as background-image or border-image.
+const readingStyles = new Set([
+  'display', 'float', 'clear', 'gap', 'align-items', 'vertical-align', 'text-align',
+  'text-indent', 'font-weight', 'font-style', 'font-size', 'line-height', 'color',
+  'background-color', 'border-radius', 'width', 'height', 'inline-size', 'block-size',
+  'min-width', 'max-width', 'min-height', 'max-height',
+]);
+
+function copyReadingStyle(node, copy) {
+  for (const property of node.style) {
+    // The browser expands shorthand declarations into individual properties.
+    if (readingStyles.has(property) || /^(margin|padding)-/.test(property) ||
+        /^border-(?!image-).+-(width|style|color|radius)$/.test(property)) {
+      copy.style.setProperty(property, node.style.getPropertyValue(property), node.style.getPropertyPriority(property));
+    }
+  }
+}
 
 // Some browsers expose only part of the Sanitizer API. Copy known reading
 // elements from an inert document, never inserting the parsed nodes themselves.
@@ -63,11 +84,12 @@ function copyReadingContent(content, html) {
     for (const { name, value } of node.attributes) {
       const link = tag === 'a' && name === 'href' &&
         (!value.split(/[/?#]/, 1)[0].includes(':') || /^(https?:\/\/|mailto:)/i.test(value));
-      if (attributes.has(name) || (isSvg && svgAttributes.includes(name)) ||
+      if (attributes.has(name) || name.startsWith('data-') || (isSvg && svgAttributes.includes(name)) ||
           imageSource(node, name) || link) {
         copy.setAttribute(name, value);
       }
     }
+    if (node.hasAttribute('style')) copyReadingStyle(node, copy);
     parent.append(copy);
     parents.set(node, copy);
   }

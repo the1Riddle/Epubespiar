@@ -197,10 +197,9 @@ export default {
 
       event.preventDefault();
 
-          const chapterRoot = eventPath.find((node) =>
-            typeof node?.getAttribute === 'function' && node.getAttribute('data-chapter-index') !== null
-          ) || event.target.closest?.('[data-chapter-index]');
-      const chapterIndex = chapterRoot ? Number(chapterRoot.getAttribute('data-chapter-index')) : 0;
+      // Resolve against the reader article outside the publisher's shadow tree.
+      const chapterRoot = event.target.closest?.('article.chapter-section[data-chapter-index]');
+      const chapterIndex = Number(chapterRoot?.dataset.chapterIndex ?? 0);
       emit('navigate-internal', { href, chapterIndex });
     };
 

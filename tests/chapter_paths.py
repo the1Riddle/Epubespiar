@@ -25,7 +25,7 @@ def write_book(path):
         for i, name in enumerate(paths):
             manifest.append(f'<item id="c{i}" href="{quote(name)}" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{i}"/>')
-            link = f'<a href="{links[i]}">Continue</a>' if i < len(links) else ''
+            link = f'<a data-chapter-index="99" href="{links[i]}">Continue</a>' if i < len(links) else ''
             fragment = "図" if i == 3 else "passage"
             text = '<p>Chapter text</p>' * 35
             book.writestr(name, f'<html xmlns="http://www.w3.org/1999/xhtml"><body>'

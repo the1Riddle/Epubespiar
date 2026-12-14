@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 from chapter_paths import exercise_paths
 from reader_controls import check_controls
+from publisher_styles import check_publisher_styles
 
 DIST = Path(__file__).resolve().parents[1] / "dist" / "chrome"
 
@@ -130,6 +131,10 @@ class InstalledPosition(unittest.TestCase):
                                 controls.goto(f'chrome-extension://{extension_id}/reader.html')
                                 assert controls.evaluate("typeof Sanitizer") == "undefined"
                                 check_controls(controls, Path(tmp) / 'controls.epub')
+                                for reader in (page, controls):
+                                    reader.keyboard.press('Control+End')
+                                    reader.locator('#book-content').wait_for(state='detached')
+                                    check_publisher_styles(reader, Path(tmp) / 'styles.epub')
                                 print('Fallback chapter rendering, panel buttons and shortcuts passed')
                         finally:
                             context.close()

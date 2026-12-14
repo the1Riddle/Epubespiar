@@ -83,7 +83,8 @@
 .chapter-content .syntax-builtin {
   color: var(--chapter-syntax-builtin, #6f42c1);
 }
-:host([data-appearance="dark"]) .chapter-content * {
+/* A borderless publisher rule may be painted entirely by its background. */
+:host([data-appearance="dark"]) .chapter-content :where(:not(hr, [role="separator"])) {
   background-color: transparent !important;
 }
 :host([data-appearance="dark"]) .chapter-content,
