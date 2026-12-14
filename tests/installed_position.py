@@ -12,6 +12,7 @@ from playwright.sync_api import sync_playwright
 from chapter_paths import exercise_paths
 from reader_controls import check_controls
 from publisher_styles import check_publisher_styles
+from reading_progress import check_progress
 
 DIST = Path(__file__).resolve().parents[1] / "dist" / "chrome"
 
@@ -115,6 +116,10 @@ class InstalledPosition(unittest.TestCase):
                             self.assertEqual(page.evaluate('chrome.runtime.id'), extension_id)
                             print(page.evaluate('navigator.userAgent'), page.url)
                             exercise(page, path, zoom)
+                            if sized and zoom == 100:
+                                page.keyboard.press("Control+End")
+                                page.locator("#book-content").wait_for(state="detached")
+                                check_progress(page, Path(tmp) / "progress.epub")
                             if not sized and zoom == 100:
                                 page.keyboard.press('Control+End')
                                 page.locator('#book-content').wait_for(state='detached')

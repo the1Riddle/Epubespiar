@@ -112,12 +112,7 @@ export default {
       viewportObserver.disconnect();
     });
 
-    const report = chapterIndex => {
-      const container = bookContent.value;
-      const maxScroll = Math.max(container.scrollHeight - container.clientHeight, 1);
-      const progress = Math.min(100, Math.max(0, (container.scrollTop / maxScroll) * 100));
-      emit('content-scroll', { progress, chapterIndex });
-    };
+    const report = (chapterIndex, progress) => emit('content-scroll', { progress, chapterIndex });
 
     const { mounted, placeholder, setChapterRef, scrollToChapter, position, handleScroll } =
       useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report);

@@ -84,12 +84,18 @@ export async function parseEpubArchive(arrayBuffer) {
   const titles = new Map(flatToc.map(item => [item.href.split("#")[0], item.label]));
   // Preserve manifest hrefs for bookmarks, but read the actual ZIP member.
   const chapterEntries = [];
+  let total = 0;
   for (const { href } of spineItems) {
     const archivePath = resolveArchivePath("", href, zip.files);
-    if (!archivePath || !zip.file(archivePath)) continue;
+    const member = archivePath && zip.file(archivePath);
+    if (!member) continue;
     const index = chapterEntries.length;
     const title = titles.get(href) || titles.get(href.split("/").pop()) || `Section ${index + 1}`;
-    chapterEntries.push({ index, href, archivePath, title });
+    // JSZip exposes the original length on compressed entries. Give short
+    // or unmeasured pages a minimum share without inflating any chapters.
+    const start = total;
+    total += Math.max(1024, member._data?.uncompressedSize || 0);
+    chapterEntries.push({ index, href, archivePath, title, start, end: total });
   }
 
   async function readChapter(index, acquire) {

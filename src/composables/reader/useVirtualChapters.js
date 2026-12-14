@@ -14,6 +14,9 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let destination = null;
   let frame = 0;
   let stopped = false;
+  let endScrollTop = null;
+  let progress = 1;
+  let lastReading = null;
 
   function top(el) {
     const root = container.value;
@@ -37,6 +40,32 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     return top(elements.get(index)) + container.value.scrollTop;
   }
 
+  // Map a viewport edge to the spine. Only the visible chapters need
+  // measuring, so unseen chapters growing or shrinking cannot move progress.
+  function location(index, y) {
+    const { start, end } = props.chapters[index];
+    const el = elements.get(index);
+    const next = elements.get(index + 1);
+    const startY = top(el);
+    const span = next ? top(next) - startY : el.getBoundingClientRect().height;
+    const fraction = Math.min(1, Math.max(0, (y - startY) / Math.max(1, span)));
+    return start + fraction * (end - start);
+  }
+
+  function atEnd(root) {
+    return root.scrollTop > 0 && root.scrollHeight - root.clientHeight - root.scrollTop <= 1;
+  }
+
+  function percentage(first, last) {
+    const root = container.value;
+    if (root.scrollTop <= 0) return 1;
+    if (atEnd(root)) return 100;
+    const before = location(first, 0);
+    const after = props.chapters.at(-1).end - location(last, root.clientHeight);
+    // Exclude the viewport itself, just like scrollTop / maxScroll on one page.
+    return Math.max(1, Math.min(99, Math.round(100 * before / (before + after))));
+  }
+
   function releasePassage() {
     if (!passageAnchor) return;
     observer.unobserve(passageAnchor.host);
@@ -46,6 +75,15 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   function compensate() {
     const root = container.value;
     if (!root || stopped || destination || !elements.has(anchor)) return;
+    // Keep an explicit jump to the bottom pinned as the final pages load.
+    // A real scroll away from the end immediately releases it.
+    if (endScrollTop !== null && root.scrollTop === endScrollTop) {
+      root.scrollTop = root.scrollHeight;
+      endScrollTop = root.scrollTop;
+      anchorTop = documentTop(anchor);
+      return;
+    }
+    endScrollTop = null;
     // A lazy image can move text without moving the article. Keep the
     // destination at its saved viewport offset until the user scrolls.
     if (passageAnchor) {
@@ -94,7 +132,10 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   function publish(index, chapter) {
     if (stopped) return;
-    if (windowIndices.has(index)) mounted.set(index, chapter);
+    if (windowIndices.has(index)) {
+      mounted.set(index, chapter);
+      nextTick(scroll);
+    }
     if (destination?.index === index) finishJump(destination);
   }
 
@@ -143,10 +184,20 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       if (first !== anchor) direction = first > anchor ? 1 : -1;
       anchor = first;
       anchorTop = documentTop(first);
+      endScrollTop = atEnd(root) ? root.scrollTop : null;
       const key = [first, last, props.fullBook].join('/');
       if (previous !== key) refresh(first, last);
       previous = key;
-      report(indexAt(80));
+      // A placeholder has no reliable within-chapter position.
+      if (!mounted.has(first) || !mounted.has(last)) return;
+      const offset = root.scrollTop - anchorTop;
+      const next = percentage(first, last);
+      // A late image can enlarge the current chapter itself. Do not show
+      // a backward step unless the reader actually moved back.
+      const forward = lastReading?.index === first && offset >= lastReading.offset;
+      progress = forward && progress < 100 ? Math.max(progress, next) : next;
+      lastReading = { index: first, offset };
+      report(indexAt(80), progress);
     });
   }
 
@@ -160,6 +211,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       node.getBoundingClientRect().bottom > container.value.getBoundingClientRect().top);
     return {
       version: 2,
+      scrollPercentage: atEnd(container.value) ? 100 : Math.min(99, progress),
       block,
       blockOffset: block >= 0 ? top(blocks[block]) : 0,
       chapterHref: props.chapters[index].href,
@@ -185,7 +237,12 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (node) offset = top(node);
     anchorTop = documentTop(target.index);
     const root = container.value;
-    root.scrollTop += offset;
+    if (target.saved?.scrollPercentage === 100) {
+      root.scrollTop = root.scrollHeight;
+      endScrollTop = root.scrollTop;
+    } else {
+      root.scrollTop += offset;
+    }
     const point = node || passage;
     if (point) {
       // The article's minimum height can mask changes to its contents.
@@ -204,6 +261,8 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   function scrollToChapter(index, fragment = null, saved = null) {
     if (!elements.has(index)) return;
     releasePassage();
+    endScrollTop = null;
+    lastReading = null;
     destination = { index, fragment, saved };
     anchor = index;
     container.value.scrollTop += top(elements.get(index));
@@ -217,11 +276,17 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (root !== container.value || !elements.size) return;
     const saved = props.manager.position;
     const index = props.chapters.findIndex(c => c.href === saved?.chapterHref);
-    if (index >= 0 && saved.version === 2) scrollToChapter(index, null, saved);
-    else {
-      if (saved?.scrollPercentage) root.scrollTop = (root.scrollHeight - root.clientHeight) * saved.scrollPercentage / 100;
-      scroll();
-    }
+    if (index >= 0 && saved.version === 2) return scrollToChapter(index, null, saved);
+    if (!saved || (index < 0 && !saved.scrollPercentage)) return scroll();
+    // Older bookmarks carry a chapter and a percentage, but no block offset.
+    const target = props.chapters.at(-1).end * (saved.scrollPercentage || 0) / 100;
+    const chapter = props.chapters[index] || props.chapters.find(c => c.end >= target);
+    if (!chapter) return scroll();
+    const fraction = (target - chapter.start) / (chapter.end - chapter.start);
+    scrollToChapter(chapter.index, null, {
+      scrollPercentage: saved.scrollPercentage,
+      chapterProgress: fraction >= 0 && fraction < 1 ? fraction : 0,
+    });
   }, { flush: 'post' });
 
   watch(() => props.fullBook, scroll);

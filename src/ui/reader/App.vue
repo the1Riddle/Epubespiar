@@ -154,10 +154,8 @@ export default {
 
     const readingPosition = useReadingPosition({
       currentBookKey,
-      currentChapter,
       chapters,
-      bookContent,
-      getScrollElement: navigation.getScrollElement
+      bookContent
     });
 
     const bookshelfOpen = ref(false);
