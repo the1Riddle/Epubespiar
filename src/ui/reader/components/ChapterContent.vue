@@ -21,6 +21,29 @@ const props = defineProps({
 
 const host = ref(null);
 let shadowRootRef = null;
+
+// An absolutely positioned wrapper with only an absolute image can shrink
+// to zero. In that case the reader's max-width: 100% also becomes zero.
+function fitCollapsedPage(content) {
+  const images = content.querySelectorAll('img[src]');
+  if (!images.length || content.textContent.trim()) return;
+  const image = Array.from(images).find(img => img.getClientRects().length);
+  if (!image || image.offsetWidth || getComputedStyle(image).position !== 'absolute') return;
+  const wrapper = image.offsetParent;
+  const page = wrapper?.offsetParent;
+  if (!page || page === content || !content.contains(page) || wrapper.offsetWidth ||
+      getComputedStyle(wrapper).position !== 'absolute') return;
+  const { offsetWidth: width, offsetHeight: height } = page;
+  if (!width || !height) return;
+
+  // Keep percentage-based overlays anchored to the same responsive page.
+  page.style.maxWidth = '100%';
+  page.style.aspectRatio = width + ' / ' + height;
+  page.style.height = 'auto';
+  wrapper.style.width = '100%';
+  image.style.width = '100%';
+}
+
 const renderShadowContent = () => {
   if (!host.value) return;
   if (!shadowRootRef) {
@@ -38,6 +61,7 @@ const renderShadowContent = () => {
   const defaultStyle = document.createElement('style');
   defaultStyle.textContent = chapterStyles;
   shadowRootRef.replaceChildren(defaultStyle, ...bookStyleNodes, content);
+  fitCollapsedPage(content);
 };
 
 onMounted(renderShadowContent);
