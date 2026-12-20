@@ -1,30 +1,19 @@
-import { useBrowserLocalStorage } from "../useBrowserStorage.js";
+import { getPosition, savePosition } from "../../services/library/bookData.js";
 
 export function useReadingPosition({
   currentBookKey,
-  currentChapter,
   chapters,
-  getScrollElement,
+  bookContent,
 }) {
-  const { data: readingPositions, promise: readingPositionsReady } =
-    useBrowserLocalStorage("readerReadingPositions", {});
   let persistTimer = null;
   const persistReadingPosition = () => {
     if (!currentBookKey.value) return;
-    const element = getScrollElement();
-    if (!element) return;
-    const maxScroll = Math.max(element.scrollHeight - element.clientHeight, 1);
-    readingPositions.value = {
-      ...readingPositions.value,
-      [currentBookKey.value]: {
-        scrollPercentage: Math.min(
-          100,
-          Math.max(0, (element.scrollTop / maxScroll) * 100),
-        ),
-        chapterHref: currentChapter.value,
-        timestamp: Date.now(),
-      },
-    };
+    const position = bookContent.value?.position?.();
+    if (!position) return;
+    savePosition(currentBookKey.value, {
+      ...position,
+      timestamp: Date.now(),
+    }).catch(error => console.error("Failed to save reading position", error));
   };
 
   const schedulePersistReadingPosition = () => {
@@ -32,22 +21,12 @@ export function useReadingPosition({
     persistTimer = setTimeout(persistReadingPosition, 700);
   };
 
-  const restoreReadingPosition = async () => {
+  const restoreReadingPosition = async (metadata) => {
     if (!currentBookKey.value || !chapters.value.length) return;
-    await readingPositionsReady;
-    const saved = readingPositions.value?.[currentBookKey.value];
-    if (!saved || typeof saved.scrollPercentage !== "number") return;
-    setTimeout(() => {
-      const element = getScrollElement();
-      if (!element) return;
-      const maxScroll = Math.max(
-        element.scrollHeight - element.clientHeight,
-        0,
-      );
-      element.scrollTop =
-        (Math.min(100, Math.max(0, saved.scrollPercentage)) / 100) * maxScroll;
-    }, 50);
-    if (saved.chapterHref) currentChapter.value = saved.chapterHref;
+    const bookId = currentBookKey.value;
+    const saved = await getPosition(bookId, metadata);
+    if (currentBookKey.value !== bookId) return;
+    return saved;
   };
 
   const dispose = () => {

@@ -1,4 +1,4 @@
-import { ref, computed } from "vue";
+import { ref, shallowRef, computed } from "vue";
 import { useReaderSettings } from "./useReaderSettings.js";
 
 export function useReaderState() {
@@ -10,10 +10,13 @@ export function useReaderState() {
 
   const bookContent = ref(null);
   const tableOfContents = ref([]);
-  const chapters = ref([]);
+  const chapters = shallowRef([]);
+  const manager = shallowRef(null);
   const spineItems = ref([]);
   const currentChapter = ref(null);
+  const downloadableBook = shallowRef(null);
   const currentEpubUrl = ref(null);
+  const onlineLoadError = ref("");
   const currentBookKey = ref(null);
 
   const isDragging = ref(false);
@@ -24,22 +27,12 @@ export function useReaderState() {
   const showLoadingProgress = ref(false);
   const loadingProgress = ref(0);
 
-  const createdObjectUrls = new Set();
   const isBookLoaded = computed(() => chapters.value.length > 0);
 
-  const createTrackedObjectUrl = (blob) => {
-    const url = URL.createObjectURL(blob);
-    createdObjectUrls.add(url);
-    return url;
-  };
-
-  const cleanupObjectUrls = () => {
-    createdObjectUrls.forEach((url) => URL.revokeObjectURL(url));
-    createdObjectUrls.clear();
-  };
-
   const resetReaderState = () => {
-    cleanupObjectUrls();
+    manager.value?.dispose();
+    manager.value = null;
+    downloadableBook.value = null;
     chapters.value = [];
     tableOfContents.value = [];
     spineItems.value = [];
@@ -60,7 +53,9 @@ export function useReaderState() {
     chapters,
     spineItems,
     currentChapter,
+    downloadableBook,
     currentEpubUrl,
+    onlineLoadError,
     currentBookKey,
     isDragging,
     isLoadingBook,
@@ -70,8 +65,7 @@ export function useReaderState() {
     showLoadingProgress,
     loadingProgress,
     isBookLoaded,
-    createTrackedObjectUrl,
-    cleanupObjectUrls,
+    manager,
     resetReaderState,
   };
 }

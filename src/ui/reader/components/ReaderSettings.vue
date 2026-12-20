@@ -5,6 +5,7 @@
       class="reader-settings"
       aria-labelledby="reader-settings-title"
       @close="emit('close')"
+      @cancel.prevent
       @click="closeOnBackdrop"
       @keydown.stop
       @keyup.stop
@@ -92,6 +93,13 @@
             class="settings-panel"
           >
             <section>
+              <button
+                v-if="!preview && installed.some(t => t.id === currentTheme)"
+                class="reset-theme"
+                @click="setTheme('auto')"
+              >
+                Reset to System
+              </button>
               <div class="theme-grid" role="group" aria-label="Reader theme">
                 <button
                   v-for="theme in themeOptions"
@@ -101,16 +109,17 @@
                   :aria-pressed="currentTheme === theme.id"
                   @click="setTheme(theme.id)"
                 >
-                  <span class="theme-preview" :class="`preview-${theme.id}`" aria-hidden="true">
+                  <span class="theme-preview" :class="`preview-${theme.id}`"
+                    :style="swatch(theme)" aria-hidden="true">
                     <span>Aa</span>
                     <i></i>
                     <i></i>
                   </span>
-                  {{ theme.id === 'auto' ? 'Auto' : theme.label }}
+                  {{ theme.name }}
                   <span v-if="currentTheme === theme.id" aria-hidden="true"> ✓</span>
                 </button>
               </div>
-              <p class="hint">Choose the colour theme you prefer above.</p>
+              <ThemeManager />
             </section>
           </div>
 
@@ -188,6 +197,14 @@
             <section>
               <label class="switch-row">
                 <span>
+                  <strong>Render the entire book</strong>
+                  <small>Load all chapters for browser search, accessibility or printing. Uses more memory.</small>
+                </span>
+                <input type="checkbox" v-model="fullBook" role="switch" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+              <label class="switch-row">
+                <span>
                   <strong>Auto-open EPUBs</strong>
                   <small>Intercept EPUB downloads and open them in the reader.</small>
                 </span>
@@ -212,7 +229,9 @@
 
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
+import { readerColors } from '../styles/themes/format.js';
 import { useTheme } from '../../../composables/useTheme.js';
+import ThemeManager from './ThemeManager.vue';
 import { useBrowserLocalStorage } from '../../../composables/useBrowserStorage.js';
 import { fontFamilies } from '../../../composables/reader/useReaderSettings.js';
 
@@ -232,12 +251,21 @@ const fontFamily = defineModel('fontFamily', {
   type: String,
   default: 'default',
 });
+const fullBook = defineModel('fullBook', { type: Boolean });
 const showInlineControls = defineModel('showInlineControls', {
   type: Boolean,
   default: true,
 });
 const emit = defineEmits(['close']);
-const { currentTheme, themeOptions, setTheme } = useTheme();
+const { currentTheme, themes, themeOptions, setTheme, installed, preview } = useTheme();
+function swatch(theme) {
+  if (!theme.variables) return;
+  const base = themes.value.find((t) => t.id === theme.appearance);
+  const colors = readerColors(theme, base);
+  const color = colors['--text-color'];
+  const bg = colors['--epub-container-bg'];
+  return { backgroundColor: bg === 'var(--text-color)' ? color : bg, color };
+}
 const { data: interceptDownloads } = useBrowserLocalStorage('interceptDownloads', false);
 const weights = [
   ['300', 'Light'],
@@ -577,13 +605,26 @@ h3 {
 }
 
 /* ---------- Appearance ---------- */
+.reset-theme {
+  color: #142336;
+  background: #fff;
+  border: 2px solid #142336;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.reset-theme:hover { background: #deeaf8; }
 .theme-grid {
+  max-height: max(140px, 32vh);
+  overflow-y: auto;
+  padding: 3px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 9px;
 }
 
 .theme-option {
+  overflow-wrap: anywhere;
+  min-width: 0;
   padding: 6px 6px 10px;
   font-size: 12px;
 }
@@ -616,21 +657,6 @@ h3 {
 
 .theme-preview i:last-child {
   width: 60%;
-}
-
-.preview-light {
-  background: #f4f3ed;
-  color: #30312f;
-}
-
-.preview-green {
-  background: #1f2937;
-  color: #79d9ac;
-}
-
-.preview-dark {
-  background: #35353b;
-  color: #eee;
 }
 
 .preview-auto {
@@ -804,6 +830,7 @@ select {
   }
 
   .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
 

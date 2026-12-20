@@ -94,7 +94,7 @@
               <span>Upload an EPUB file to get started</span>
             </div>
 
-            <div v-else class="books-grid">
+            <div v-else class="books-grid" :class="{ 'recent-grid': selectedCollection?.id === 'recent' }">
               <div 
                 v-for="book in filteredBooks" 
                 :key="book.id"
@@ -231,7 +231,7 @@
           </div>
           <div class="dialog-body">
             <p class="delete-confirmation-text">
-              Are you sure you want to remove <strong>{{ bookToDelete?.title }}</strong> from your library?
+              Are you sure you want to remove <strong>{{ bookToDelete?.title }}</strong> from your library and delete its saved copy and reading position?
             </p>
           </div>
           <div class="dialog-footer">
@@ -250,8 +250,8 @@
 
 <script>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import useCollections from '../../../composables/useCollections';
-import useBookStorage from '../../../composables/useBookStorage';
+import useCollections, { COLLECTIONS_KEY, COLLECTIONS_CHANGED } from '../../../composables/useCollections';
+import { removeLibraryBook } from '../../../services/library/bookData.js';
 
 export default {
   props: {
@@ -265,6 +265,9 @@ export default {
     const showCollections = ref(true);
     const isMobile = ref(false);
     const selectedCollection = ref(null);
+    const shelfCollections = () => getCollections().map(c =>
+      c.name === 'Online Books' ? { ...c, isDefault: true } : c
+    );
     const showNewCollectionDialog = ref(false);
     const newCollectionName = ref('');
     const collectionNameInput = ref(null);
@@ -274,8 +277,16 @@ export default {
     const bookToDelete = ref(null);
     
     const { getCollections, createCollection, addBookToCollection, removeBookFromCollection } = useCollections();
-    const { deleteBook } = useBookStorage();
-    const collections = ref(getCollections());
+    const collections = ref(shelfCollections());
+
+    const refreshCollections = () => {
+      collections.value = shelfCollections();
+      selectedCollection.value = collections.value.find(c => c.id === selectedCollection.value?.id)
+        ?? collections.value.find(c => c.id === 'all');
+    };
+    const onStorage = event => {
+      if (event.key === COLLECTIONS_KEY) refreshCollections();
+    };
 
     // Check screen size
     const checkMobile = () => {
@@ -289,6 +300,8 @@ export default {
     };
 
     onMounted(() => {
+      window.addEventListener(COLLECTIONS_CHANGED, refreshCollections);
+      window.addEventListener('storage', onStorage);
       checkMobile();
       window.addEventListener('resize', checkMobile);
       // Select "All Books" collection by default
@@ -296,6 +309,8 @@ export default {
     });
 
     onUnmounted(() => {
+      window.removeEventListener(COLLECTIONS_CHANGED, refreshCollections);
+      window.removeEventListener('storage', onStorage);
       window.removeEventListener('resize', checkMobile);
     });
 
@@ -311,34 +326,35 @@ export default {
       }
     };
 
+    const now = ref(Date.now());
+    watch(() => props.isOpen, (open, _, onCleanup) => {
+      if (!open) return;
+      now.value = Date.now();
+      const timer = setInterval(() => { now.value = Date.now(); }, 60000);
+      onCleanup(() => clearInterval(timer));
+    }, { immediate: true });
+
+    const recentBooks = computed(() => {
+      // Storage sorts by last opening, with unread imports at the end.
+      const limit = isMobile.value ? 4 : 14;
+      return props.books.slice(0, limit).filter(book => book.lastOpened);
+    });
+
     const getCollectionBookCount = (collection) => {
       if (collection.id === 'all') {
         return props.books.length;
-      } else if (collection.id === 'recent') {
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-        return props.books.filter(b => new Date(b.lastOpened) > oneWeekAgo).length;
       }
+      if (collection.id === 'recent') return recentBooks.value.length;
       return collection.bookIds?.length || 0;
     };
 
     const filteredBooks = computed(() => {
       if (!selectedCollection.value) return props.books;
       
-      if (selectedCollection.value.id === 'all') {
-        return [...props.books].sort((a, b) => {
-          const dateA = a.lastOpened ? new Date(a.lastOpened) : new Date(0);
-          const dateB = b.lastOpened ? new Date(b.lastOpened) : new Date(0);
-          return dateB - dateA;
-        });
-      } else if (selectedCollection.value.id === 'recent') {
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-        return props.books
-          .filter(b => new Date(b.lastOpened) > oneWeekAgo)
-          .sort((a, b) => new Date(b.lastOpened) - new Date(a.lastOpened));
-      }
-      
+      // Storage returns books sorted by most recent opening first.
+      if (selectedCollection.value.id === 'all') return props.books;
+      if (selectedCollection.value.id === 'recent') return recentBooks.value;
+
       const bookIds = selectedCollection.value.bookIds || [];
       return props.books.filter(b => bookIds.includes(b.id));
     });
@@ -368,7 +384,6 @@ export default {
     const handleCreateCollection = () => {
       if (newCollectionName.value.trim()) {
         const newCollection = createCollection(newCollectionName.value.trim());
-        collections.value.push(newCollection);
         newCollectionName.value = '';
         showNewCollectionDialog.value = false;
         // Optionally select the new collection
@@ -403,7 +418,7 @@ export default {
       }
       
       // Refresh collections
-      collections.value = getCollections();
+      collections.value = shelfCollections();
     };
 
     const handleDeleteBook = (book) => {
@@ -415,20 +430,12 @@ export default {
       if (!bookToDelete.value) return;
       
       try {
-        await deleteBook(bookToDelete.value.id);
-        
-        // Remove from all collections
-        collections.value.forEach(collection => {
-          if (collection.bookIds?.includes(bookToDelete.value.id)) {
-            removeBookFromCollection(collection.id, bookToDelete.value.id);
-          }
-        });
-        
-        // Refresh collections
-        collections.value = getCollections();
+        const book = bookToDelete.value;
+        await removeLibraryBook(book);
+        collections.value = shelfCollections();
         
         // Emit event to parent to update book list
-        emit('book-deleted', bookToDelete.value.id);
+        emit('book-deleted', book.id);
         
         showDeleteDialog.value = false;
         bookToDelete.value = null;
@@ -441,8 +448,7 @@ export default {
     const formatDate = (date) => {
       if (!date) return '';
       const d = new Date(date);
-      const now = new Date();
-      const diffMs = now - d;
+      const diffMs = now.value - d;
       const diffMins = Math.floor(diffMs / 60000);
       const diffHours = Math.floor(diffMs / 3600000);
       const diffDays = Math.floor(diffMs / 86400000);
@@ -453,25 +459,6 @@ export default {
       if (diffDays < 7) return `${diffDays}d ago`;
       return d.toLocaleDateString();
     };
-
-    // Close on ESC key
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (showCollections.value && isMobile.value) {
-          showCollections.value = false;
-        } else if (props.isOpen) {
-          handleClose();
-        }
-      }
-    };
-
-    watch(() => props.isOpen, (isOpen) => {
-      if (isOpen) {
-        document.addEventListener('keydown', handleKeyDown);
-      } else {
-        document.removeEventListener('keydown', handleKeyDown);
-      }
-    });
 
     watch(showNewCollectionDialog, (isOpen) => {
       if (isOpen) {
@@ -528,7 +515,6 @@ export default {
   position: absolute;
   inset: 0;
   background-color: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(2px);
 }
 
 .bookshelf-sidebar {
@@ -801,7 +787,6 @@ export default {
 
 .book-action-btn {
   background-color: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
   border: none;
   padding: 6px;
   border-radius: 4px;
@@ -1000,6 +985,37 @@ export default {
   
   .collections-sidebar.mobile-nested .close-collections-mobile {
     display: flex;
+  }
+}
+
+/* Two rows of 2:3 covers share the height left after controls and book details. */
+.recent-grid {
+  --columns: 2;
+  grid-template-columns: repeat(var(--columns), minmax(0, clamp(90px, 33vh - 140px, 200px)));
+  gap: 16px;
+  justify-content: center;
+}
+
+.recent-grid .book-info {
+  padding: 6px 2px;
+}
+
+@media (max-height: 680px) {
+  .recent-grid .book-title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .recent-grid {
+    grid-template-columns: repeat(4, minmax(0, 180px));
+  }
+}
+
+@media (min-width: 1024px) {
+  .recent-grid {
+    --columns: 7;
   }
 }
 

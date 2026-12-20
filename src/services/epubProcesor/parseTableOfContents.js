@@ -1,4 +1,4 @@
-import { resolvePath, toTokenList } from "./pathUtils.js";
+import { resolveArchivePath, resolvePath, toTokenList } from "./pathUtils.js";
 
 const NCX_NAMESPACE = "http://www.daisy.org/z3986/2005/ncx/";
 
@@ -9,7 +9,7 @@ export const parseTableOfContents = async (zip, manifestEntries, basePath) => {
 
   if (ncxManifestItem?.href) {
     const ncxPath = resolvePath(basePath, ncxManifestItem.href);
-    const ncxContent = await zip.file(ncxPath)?.async("string");
+    const ncxContent = await zip.file(resolveArchivePath("", ncxPath, zip.files))?.async("string");
 
     if (ncxContent) {
       const ncxBasePath = ncxPath.includes("/")
@@ -73,7 +73,7 @@ export const parseTableOfContents = async (zip, manifestEntries, basePath) => {
   if (!navManifestItem?.href) return [];
 
   const navPath = resolvePath(basePath, navManifestItem.href);
-  const navContent = await zip.file(navPath)?.async("string");
+  const navContent = await zip.file(resolveArchivePath("", navPath, zip.files))?.async("string");
   if (!navContent) return [];
   const navBasePath = navPath.includes("/")
     ? navPath.substring(0, navPath.lastIndexOf("/"))

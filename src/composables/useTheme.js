@@ -1,100 +1,132 @@
-import { computed, readonly, ref } from "vue";
+import { computed, readonly, ref, shallowRef } from "vue";
 import {
   themes,
   themeOptions,
-  normalizeTheme,
   resolveTheme,
-  getThemeAppearance,
+  installed,
+  findTheme,
+  catalog,
 } from "../ui/reader/styles/themes/registry.js";
+import { candidate, themeStore } from "../ui/reader/styles/themes/storage.js";
 
+import { themeCSS } from "../ui/reader/styles/themes/format.js";
+
+const preview = shallowRef(null);
+let stylesheet;
 const preference = ref("auto");
 const resolvedTheme = ref("light");
 const isLoading = ref(true);
 let initialization;
 let mediaQuery;
 
-function readLocalPreference() {
-  try {
-    const stored = localStorage.getItem("reader-theme");
-    if (stored !== null) return normalizeTheme(stored);
-    const devStored =
-      localStorage.getItem("local_reader-theme") ||
-      localStorage.getItem("local_mode");
-    if (devStored !== null) return normalizeTheme(JSON.parse(devStored));
-    return normalizeTheme(localStorage.getItem("vueuse-color-scheme"));
-  } catch {
-    return "auto";
-  }
-}
+const storageError = ref("");
+let store;
 
 function applyTheme() {
-  resolvedTheme.value = resolveTheme(preference.value, mediaQuery.matches);
+  const theme =
+    preview.value ??
+    findTheme(resolveTheme(preference.value, mediaQuery.matches));
+  resolvedTheme.value = theme.id;
+  if (!stylesheet) {
+    stylesheet = document.createElement("style");
+    document.head.prepend(stylesheet);
+  }
+  stylesheet.textContent = themeCSS(theme, findTheme(theme.appearance));
   const root = document.documentElement;
-  root.dataset.theme = resolvedTheme.value;
-  root.dataset.appearance = getThemeAppearance(resolvedTheme.value);
+  root.dataset.theme = theme.id;
+  root.dataset.appearance = theme.appearance;
+}
+
+function commit(state) {
+  installed.value = state.installed;
+  preference.value = state.id;
+  applyTheme();
+}
+
+async function refresh() {
   try {
-    // Synchronous mirror prevents a flash while extension storage loads next time.
-    localStorage.setItem("reader-theme", preference.value);
+    await store.transaction(null, commit);
   } catch {
-    /* The theme still works when storage is unavailable. */
+    storageError.value =
+      "Could not sync themes. Check browser storage and reopen the reader.";
   }
 }
 
 export function initializeTheme() {
   if (initialization) return initialization;
+  let local;
+  try {
+    local = window.localStorage;
+  } catch {
+    /* Restricted context. */
+  }
+  const storage = globalThis.browser?.storage ?? globalThis.chrome?.storage;
+  store = themeStore(catalog, storage, local, navigator.locks);
   mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-  preference.value = readLocalPreference();
-  applyTheme();
+  commit(store.cached());
   mediaQuery.addEventListener("change", () => {
     if (preference.value === "auto") applyTheme();
   });
-  window.addEventListener("storage", (event) => {
-    if (event.key === "reader-theme") {
-      preference.value = normalizeTheme(event.newValue);
-      applyTheme();
-    }
-  });
-
-  const storage = globalThis.chrome?.storage;
-  initialization = new Promise((resolve) => {
-    if (!storage?.local) {
-      isLoading.value = false;
-      resolve();
-      return;
-    }
-    storage.local.get(["reader-theme", "mode"], (result) => {
-      const error = globalThis.chrome?.runtime?.lastError;
-      if (!error) {
-        // Only migrate legacy mode when a saved reader theme does not exist.
-        preference.value = normalizeTheme(
-          result?.["reader-theme"] ?? result?.mode ?? preference.value,
-        );
-        applyTheme();
-      }
-      isLoading.value = false;
-      resolve();
-    });
-    storage.onChanged?.addListener((changes, area) => {
-      if (area === "local" && changes["reader-theme"]) {
-        preference.value = normalizeTheme(changes["reader-theme"].newValue);
-        applyTheme();
-      }
-    });
+  store.subscribe(refresh);
+  initialization = refresh().finally(() => {
+    isLoading.value = false;
   });
   return initialization;
 }
 
-function setTheme(value) {
-  preference.value = normalizeTheme(value);
+function inspect(text) {
+  return candidate(text, catalog, installed.value);
+}
+
+function previewTheme(text) {
+  preview.value = text === null ? null : inspect(text).theme;
   applyTheme();
-  const storage = globalThis.chrome?.storage;
-  storage?.local?.set({ "reader-theme": preference.value });
+}
+
+async function update(change) {
+  storageError.value = "";
+  try {
+    await store.transaction(change, (state) => {
+      preview.value = null;
+      commit(state);
+    });
+    return true;
+  } catch {
+    storageError.value =
+      "Could not save. Check available browser storage or reload and retry.";
+    return false;
+  }
+}
+
+function setTheme(id) {
+  return update((state) => ({
+    ...state,
+    id: [...catalog, ...state.installed].some((t) => t.id === id) ? id : "auto",
+  }));
+}
+
+function installTheme(text, expected) {
+  return update((state) => {
+    const { theme, previous } = candidate(text, catalog, state.installed);
+    if (JSON.stringify(previous) !== JSON.stringify(expected))
+      throw Error("Theme changed");
+    const remaining = state.installed.filter((t) => t.id !== theme.id);
+    return { installed: [...remaining, theme], id: theme.id };
+  });
+}
+
+function removeTheme(id) {
+  return update((state) => ({
+    installed: state.installed.filter((t) => t.id !== id),
+    id: state.id === id ? "auto" : state.id,
+  }));
 }
 
 export function useTheme() {
   initializeTheme();
   const isDark = computed(
-    () => getThemeAppearance(resolvedTheme.value) === "dark",
+    () =>
+      (preview.value ?? findTheme(resolvedTheme.value))?.appearance === "dark",
   );
   return {
     themes,
@@ -105,12 +137,19 @@ export function useTheme() {
     isDark,
     isLoading: readonly(isLoading),
     setTheme,
+    installed: readonly(installed),
+    preview: readonly(preview),
+    previewTheme,
+    inspect,
+    installTheme,
+    removeTheme,
+    storageError: readonly(storageError),
     toggleDark: () => setTheme(isDark.value ? "light" : "dark"),
     cycleTheme: () => {
-      const index = themes.findIndex(
+      const index = themes.value.findIndex(
         (theme) => theme.id === resolvedTheme.value,
       );
-      setTheme(themes[(index + 1) % themes.length].id);
+      setTheme(themes.value[(index + 1) % themes.value.length].id);
     },
   };
 }

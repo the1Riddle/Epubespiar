@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { parseAndProcessChapter } from "./processChapter.js";
 import { parseTableOfContents } from "./parseTableOfContents.js";
-import { resolvePath } from "./pathUtils.js";
+import { resolvePath, resolveArchivePath } from "./pathUtils.js";
 
 const MIN_TOC_SIZE_THRESHOLD = 3;
 const MIN_SPINE_SIZE_FOR_FALLBACK = 5;
@@ -12,8 +12,7 @@ const parseOpfPath = (containerXml) => {
   return doc.querySelector("rootfile")?.getAttribute("full-path") || null;
 };
 
-export async function parseEpubArchive(file, createTrackedObjectUrl) {
-  const arrayBuffer = await file.arrayBuffer();
+export async function parseEpubArchive(arrayBuffer) {
   const zip = await JSZip.loadAsync(arrayBuffer);
 
   const containerContent = await zip
@@ -82,45 +81,35 @@ export async function parseEpubArchive(file, createTrackedObjectUrl) {
     });
   flattenToc(parsedToc);
 
+  const titles = new Map(flatToc.map(item => [item.href.split("#")[0], item.label]));
+  // Preserve manifest hrefs for bookmarks, but read the actual ZIP member.
   const chapterEntries = [];
-  for (let index = 0; index < spineItems.length; index += 1) {
-    const spineItem = spineItems[index];
-    const chapterFile = zip.file(spineItem.href);
-    if (!chapterFile) continue;
-    try {
-      const rawContent = await chapterFile.async("string");
-      const chapterBasePath = spineItem.href.includes("/")
-        ? spineItem.href.substring(0, spineItem.href.lastIndexOf("/"))
-        : "";
-      const content = await parseAndProcessChapter(
-        rawContent,
-        zip,
-        chapterBasePath,
-        createTrackedObjectUrl,
-      );
-      const doc = new DOMParser().parseFromString(content, "text/html");
-      const stylesHtml = Array.from(
-        doc.querySelectorAll('style, link[rel="stylesheet"]'),
-      )
-        .map((style) => style.outerHTML)
-        .join("");
-      const bodyNode = doc.querySelector("body");
-      const bodyHtml = bodyNode ? bodyNode.innerHTML : content;
-      const chapterFileName = spineItem.href.split("/").pop() || spineItem.href;
-      const matchingToc = flatToc.find(
-        (item) => item.href.split("#")[0].split("/").pop() === chapterFileName,
-      );
-      chapterEntries.push({
-        index,
-        href: spineItem.href,
-        title: matchingToc?.label || `Section ${index + 1}`,
-        content,
-        styles: stylesHtml,
-        body: bodyHtml,
-      });
-    } catch (error) {
-      console.error(`Failed to parse chapter ${index}:`, error);
-    }
+  let total = 0;
+  for (const { href } of spineItems) {
+    const archivePath = resolveArchivePath("", href, zip.files);
+    const member = archivePath && zip.file(archivePath);
+    if (!member) continue;
+    const index = chapterEntries.length;
+    const title = titles.get(href) || titles.get(href.split("/").pop()) || `Section ${index + 1}`;
+    // JSZip exposes the original length on compressed entries. Give short
+    // or unmeasured pages a minimum share without inflating any chapters.
+    const start = total;
+    total += Math.max(1024, member._data?.uncompressedSize || 0);
+    chapterEntries.push({ index, href, archivePath, title, start, end: total });
+  }
+
+  async function readChapter(index, acquire) {
+    const { archivePath } = chapterEntries[index];
+    const raw = await zip.file(archivePath).async("string");
+    const base = archivePath.slice(0, Math.max(0, archivePath.lastIndexOf("/")));
+    const content = await parseAndProcessChapter(raw, zip, base, acquire);
+    const doc = new DOMParser().parseFromString(content, "text/html");
+    const styles = Array.from(doc.querySelectorAll("style"), node => {
+      const sheet = { css: node.textContent, media: node.media };
+      node.remove();
+      return sheet;
+    });
+    return { body: doc.body.innerHTML, styles };
   }
 
   const useSpineFallbackToc =
@@ -149,7 +138,7 @@ export async function parseEpubArchive(file, createTrackedObjectUrl) {
     ...manifestItems.filter((item) => item.mediaType.startsWith("image/")),
   ].filter(Boolean);
   for (const item of candidates) {
-    const entry = zip.file(resolvePath(opfBasePath, item.href));
+    const entry = zip.file(resolveArchivePath(opfBasePath, item.href, zip.files));
     if (!entry) continue;
     cover =
       "data:" + item.mediaType + ";base64," + (await entry.async("base64"));
@@ -160,6 +149,7 @@ export async function parseEpubArchive(file, createTrackedObjectUrl) {
     metadata,
     sidebarToc,
     chapterEntries,
+    readChapter,
     spineItems,
   };
 }

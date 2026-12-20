@@ -20,7 +20,7 @@ pnpm install
 pnpm run build
 ```
 
-Use the full build to generate both extension packages, including their browser-specific manifests and content scripts. Use `pnpm run dev` for quick reader UI iteration at `http://localhost:8080`. Verify extension behavior in an installed development build. The release command `pnpm run build:prod` increments the version as part of its workflow.
+Use the full build to generate both extension packages, including their browser-specific manifests and content scripts. Use `pnpm run dev` for quick reader UI iteration at `http://localhost:8080`. In the dev reader, use **Open EPUB** or drop a file, then verify the local book renders without a download button. Keep Vite running for hot reload. Install the unpacked build to test interception and the extension downloads API. The release command `pnpm run build:prod` increments the version as part of its workflow.
 
 | Browser | Load the extension |
 | --- | --- |
@@ -44,6 +44,7 @@ Follow the conventions of the code you touch. Keep the extension lightweight by 
 ## Reader development guides
 
 - [Keyboard shortcuts](docs/keyboard_shortcuts.md) explains how bindings map to reader actions, when shortcuts are available, and how to verify changes.
+- [Contribute a reader theme](themes/README.md#contribute-a-palette) with a JSON palette and preview.
 - [Reader themes](docs/THEMES.md) explains theme selection and persistence, where styles live, and how to add and verify a palette.
 
 ## Test the paths you changed

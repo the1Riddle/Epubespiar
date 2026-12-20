@@ -1,24 +1,19 @@
-// Each entry has a matching CSS import in ../index.css.
-export const themes = Object.freeze([
-  { id: 'light', label: 'Light', appearance: 'light' },
-  { id: 'green', label: 'Green', appearance: 'dark' },
-  { id: 'dark', label: 'Dark', appearance: 'dark' },
+import { computed, shallowRef } from "vue";
+import catalog from "virtual:themes";
+
+export const installed = shallowRef([]);
+export const themes = computed(() => [...catalog, ...installed.value]);
+export const themeOptions = computed(() => [
+  { id: "auto", name: "System" },
+  ...themes.value,
 ]);
 
-export const themeOptions = Object.freeze([
-  { id: 'auto', label: 'System' },
-  ...themes,
-]);
-
-export function normalizeTheme(value) {
-  return themeOptions.some(theme => theme.id === value) ? value : 'auto';
+export function findTheme(id) {
+  return themes.value.find((theme) => theme.id === id);
 }
 
-export function resolveTheme(value, prefersDark) {
-  const preference = normalizeTheme(value);
-  return preference === 'auto' ? (prefersDark ? 'dark' : 'light') : preference;
+export function resolveTheme(id, prefersDark) {
+  return findTheme(id)?.id ?? (prefersDark ? "dark" : "light");
 }
 
-export function getThemeAppearance(value) {
-  return themes.find(theme => theme.id === value)?.appearance || 'light';
-}
+export { catalog };

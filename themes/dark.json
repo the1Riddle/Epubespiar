@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "id": "dark",
+  "name": "Dark",
+  "appearance": "dark",
+  "variables": {
+    "--background-color": "#2a2a2e",
+    "--hover-outline-color": "#8f8f9d",
+    "--toolbar-bg-color": "#38383d",
+    "--toolbar-bg-secondary": "#ebebed",
+    "--text-color": "#f5f5f5",
+    "--toolbar-sp-color": "#00000063",
+    "--border-color": "#d1d5db",
+    "--button-hover-bg": "rgba(143, 143, 157, 0.15)",
+    "--card-bg": "#000000",
+    "--text-muted": "#9ca3af",
+    "--input-bg": "#0a0a0a",
+    "--hover-bg": "#262626",
+    "--slider-bg": "#4b5563",
+    "--primary-color": "#8f8f9d",
+    "--primary-light": "#2d2d2d",
+    "--content-bg": "#2a2a2e",
+    "--content-text": "#f5f5f5",
+    "--epub-text-color": "#e89c30",
+    "--epub-container-bg": "#35353b",
+    "--chapter-syntax-comment": "var(--text-color)",
+    "--chapter-syntax-string": "var(--text-color)",
+    "--chapter-syntax-number": "var(--text-color)",
+    "--chapter-syntax-keyword": "var(--text-color)",
+    "--chapter-syntax-builtin": "var(--text-color)",
+    "--root-text": "rgba(255, 255, 255, 0.87)"
+  },
+  "toolbar": {
+    "--toolbar-bg-color": "#38383d",
+    "--toolbar-bg-secondary": "#2a2a2e",
+    "--text-color": "#f5f5f5",
+    "--hover-outline-color": "#8f8f9d",
+    "--toolbar-sp-color": "#00000063",
+    "--button-hover-bg": "rgba(143, 143, 157, 0.15)",
+    "--border-color": "#555555",
+    "--control-bg": "rgba(143, 143, 157, 0.1)",
+    "--control-bg-hover": "rgba(143, 143, 157, 0.15)",
+    "--control-border": "rgba(143, 143, 157, 0.2)",
+    "--menu-border": "#666"
+  },
+  "sidebar": {
+    "--sidebar-bg-color": "#2a2a2e",
+    "--text-color": "#f5f5f5",
+    "--text-color-secondary": "#8f8f9d",
+    "--hover-outline-color": "#8f8f9d",
+    "--toolbar-sp-color": "#00000063",
+    "--link-hover-bg": "rgba(143, 143, 157, 0.08)",
+    "--active-bg": "rgba(143, 143, 157, 0.12)",
+    "--accent-color": "#6a6a75",
+    "--footer-border": "#3a3a40"
+  },
+  "closeButton": {
+    "--close-btn-bg": "#3a3a40",
+    "--close-btn-color": "#e5e7eb",
+    "--close-btn-border": "#4b4b55",
+    "--close-btn-hover-bg": "#4b4b55",
+    "--close-btn-hover-border": "#6b6b75"
+  },
+  "bookshelf": {
+    "--toolbar-bg-secondary": "#343435",
+    "--border-color": "#262626",
+    "--toolbar-sp-color": "#262626"
+  }
+}
