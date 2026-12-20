@@ -4,6 +4,8 @@ import { useTheme } from '../../../composables/useTheme.js';
 import { maxBytes } from '../styles/themes/format.js';
 
 const {
+  inspect,
+  storageError,
   installed,
   themes,
   currentTheme,
@@ -24,6 +26,7 @@ const error = ref('');
 const message = ref('');
 
 function restore() {
+  warning.value = '';
   if (preview.value) previewTheme(null);
   error.value = '';
 }
@@ -50,18 +53,58 @@ async function readFile(event) {
   }
 }
 
-function submit(install) {
+const saving = ref(false);
+const warning = ref('');
+
+// Resolve the same restricted colour syntax as the reader, including alpha.
+function lowContrast(theme) {
+  const base = themes.value.find((t) => t.id === theme.appearance);
+  const vars = { ...base.variables, ...theme.variables, ...theme.reader };
+  const ctx = document.createElement('canvas').getContext('2d');
+  if (!ctx) return false;
+  function luminance(color) {
+    ctx.fillStyle =
+      color === 'var(--text-color)' ? vars['--text-color'] : color;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (x) => {
+      const c = x / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  luminance(theme.appearance === 'dark' ? 'black' : 'white');
+  luminance(vars['--background-color']);
+  const bg = luminance(vars['--epub-container-bg']);
+  const fg = luminance(vars['--text-color']);
+  return (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05) < 4.5;
+}
+
+async function submit(install) {
   restore();
   try {
-    if (install) {
-      installTheme(source.value);
-      message.value = selected.value.name + ' installed and applied.';
-      cancel();
-    } else {
-      previewTheme(source.value);
-    }
+    const text = source.value;
+    const { theme, previous } = inspect(text);
+    if (lowContrast(theme))
+      warning.value =
+        'Low contrast between text and page. Reading may be difficult.';
+    if (!install) return previewTheme(text);
+    if (
+      previous &&
+      !confirm(
+        `Replace ${previous.name} (${previous.version || 'unversioned'}) with ${theme.name} (${theme.version})?`,
+      )
+    )
+      return;
+    if (warning.value && !confirm(warning.value + ' Install anyway?')) return;
+    saving.value = true;
+    if (!(await installTheme(text, previous))) return;
+    message.value =
+      theme.name + (previous ? ' updated.' : ' installed and applied.');
+    cancel();
   } catch (e) {
     error.value = e.message;
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -76,11 +119,11 @@ function download() {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-function remove() {
+async function remove() {
   if (!confirm('Remove ' + selected.value.name + ' and switch to System?'))
     return;
   try {
-    removeTheme(currentTheme.value);
+    if (!(await removeTheme(currentTheme.value))) return;
     message.value = 'Theme removed. Following system appearance.';
   } catch (e) {
     error.value = e.message;
@@ -96,7 +139,7 @@ watch(
 </script>
 
 <template>
-  <div class="manager">
+  <div class="manager" :class="{ previewing: preview }">
     <template v-if="!editing">
       <p v-if="removable">
         Installed locally · {{ selected.id }}
@@ -113,6 +156,12 @@ watch(
         >
           Add theme
         </button>
+        <a
+          href="https://github.com/the1Riddle/Epubespiar/tree/pluggable-themes/themes"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Browse themes on GitHub ↗</a
+        >
         <button v-if="selected" @click="download">Export JSON</button>
         <button v-if="removable" @click="remove">Remove theme</button>
       </div>
@@ -138,32 +187,51 @@ watch(
       <div class="actions">
         <button @click="cancel">Cancel</button>
         <button
-          :disabled="!source.trim()"
+          :disabled="saving || !source.trim()"
           @click="preview ? restore() : submit(false)"
         >
           {{ preview ? 'End preview' : 'Preview' }}
         </button>
         <button
           class="primary"
-          :disabled="!source.trim()"
+          :disabled="saving || !source.trim()"
           @click="submit(true)"
         >
           Install theme
         </button>
       </div>
     </template>
+    <p v-if="warning" role="alert">{{ warning }}</p>
+    <p v-if="storageError" role="alert">{{ storageError }}</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="message" role="status">{{ message }}</p>
   </div>
 </template>
 
 <style scoped>
+.manager:has([role='alert']), .manager.previewing {
+  --input-bg: white;
+  --border-color: #607086;
+  --accent: #225595;
+  --button-hover-bg: #e4efff;
+  background: #f4f7fc;
+  color: #162236;
+  border-radius: 8px;
+  padding: 12px;
+  color-scheme: light;
+}
 .manager {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 18px;
   font-size: 14px;
   overflow-wrap: anywhere;
+}
+a {
+  color: inherit;
+  align-self: center;
+  padding: 8px 0;
 }
 .actions {
   display: flex;

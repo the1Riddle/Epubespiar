@@ -92,6 +92,13 @@
             class="settings-panel"
           >
             <section>
+              <button
+                v-if="!preview && installed.some(t => t.id === currentTheme)"
+                class="reset-theme"
+                @click="setTheme('auto')"
+              >
+                Reset to System
+              </button>
               <div class="theme-grid" role="group" aria-label="Reader theme">
                 <button
                   v-for="theme in themeOptions"
@@ -239,7 +246,7 @@ const showInlineControls = defineModel('showInlineControls', {
   default: true,
 });
 const emit = defineEmits(['close']);
-const { currentTheme, themeOptions, setTheme } = useTheme();
+const { currentTheme, themeOptions, setTheme, installed, preview } = useTheme();
 function swatch(theme) {
   if (!theme.variables) return;
   const dark = theme.appearance === 'dark';
@@ -589,7 +596,18 @@ h3 {
 }
 
 /* ---------- Appearance ---------- */
+.reset-theme {
+  color: #142336;
+  background: #fff;
+  border: 2px solid #142336;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.reset-theme:hover { background: #deeaf8; }
 .theme-grid {
+  max-height: max(140px, 32vh);
+  overflow-y: auto;
+  padding: 3px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 9px;
@@ -803,6 +821,7 @@ select {
   }
 
   .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
 

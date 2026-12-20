@@ -91,6 +91,14 @@ export function parseTheme(text) {
   } catch {
     throw Error("Invalid JSON. Paste the entire theme file.");
   }
+  if (
+    record(theme) &&
+    typeof theme.schemaVersion === "number" &&
+    theme.schemaVersion > 1
+  )
+    throw Error(
+      "This theme needs a newer reader. Update the extension or choose a format 1 theme.",
+    );
   if (!record(theme) || theme.schemaVersion !== 1)
     throw Error("Expected theme schemaVersion 1.");
   if (

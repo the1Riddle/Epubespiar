@@ -8,7 +8,7 @@ Open a book and go to **Settings → Appearance**. System follows the operating 
 
 Choose **Add theme** and paste a complete JSON document or select a JSON file. **Preview** applies the colours to the current tab. Editing the text, cancelling, changing tabs in Settings or closing Settings ends the preview. **Install theme** saves the palette locally, selects it and updates other open reader tabs.
 
-Select a palette to **Export JSON**. To make a variation, change its ID and name before importing. Existing IDs are protected. **Remove theme** is available for the selected imported palette and switches the reader back to System. Export a copy before clearing browser data or uninstalling the extension.
+Select a palette to **Export JSON**. To make a variation, change its ID and name before importing. Built-in IDs are protected. To update an imported palette, use its original ID and a higher numeric version such as 1.2.0. You can preview the changes before confirming replacement. Equal and older versions are rejected. For non-numeric versions, export a backup and use a new ID. **Remove theme** is available for the selected imported palette and switches the reader back to System. Export a copy before clearing browser data or uninstalling the extension.
 
 Try this partial palette.
 
@@ -28,6 +28,8 @@ Try this partial palette.
 }
 ```
 
+**Browse themes on GitHub** opens the gallery in a new tab. Themes are imported manually. The reader warns about low contrast between the palette’s page and text colours. Books with their own styles can look different. **Reset to System** returns to automatic appearance without deleting the selected theme.
+
 ## Authoring
 
 Use [the source palettes](../themes/) as examples. Each file is at most 64 KiB. IDs start with a lowercase letter and contain up to 48 lowercase letters, digits or hyphens. The ID `auto` is reserved. The name and optional author and version are strings of up to 64 characters each.
@@ -43,4 +45,15 @@ Use [supported colour keys](../src/ui/reader/styles/themes/format.js) with hex c
 3. Run `pnpm build` to package Chrome and Firefox. Only the IDs listed in [the theme catalog](../scripts/theme-catalog.js) enter the store builds. Keep Light and Dark as bases.
 4. Check imports in a store build using an ID absent from the bundled catalog. Verify preview cancellation, reload, a second reader tab, export and removal.
 
-Installed palettes use one localStorage key per ID under `reader-palette:`. The existing `reader-theme` preference and legacy mode migration remain in place. The reader applies a single generated stylesheet and exposes the resolved palette and appearance on the document root. Chapter content inherits variables through the Shadow DOM.
+The extension saves imported palettes and the selected ID together in extension local storage under `reader-palettes-v1` and `reader-theme`. It migrates the previous `reader-palette:` entries on first use. A localStorage snapshot supports early rendering and standalone development. Each palette is validated independently on read. Missing or invalid selections fall back to System. Changes are serialized with Web Locks where available.
+
+## Browser regression tests
+
+Build both targets before testing. The Python test dependencies are optional and stay out of the extension packages.
+
+- Run `python -m pip install playwright selenium` in a virtual environment. Install Chromium with `python -m playwright install chromium` or set `CHROMIUM` to a local executable.
+- Run `python tests/theme_browser.py` for a 360 × 640 touch viewport in Chromium. It serves the built reader on loopback and checks automatic selection, preview isolation, file and text imports, updates, export, contrast warnings and removal.
+- With Firefox and geckodriver available, run `python -B tests/theme_firefox.py`. Set `FIREFOX` if needed. The test uses a disposable profile, a temporary extension ID and Firefox automation access to navigate to the extension page. It clears the local cache before restarting, verifies extension storage and checks 100 palettes at a narrow width.
+- To test migration, set `OLD_FIREFOX_BUILD` to the previous unpacked Firefox build directory containing `manifest.json`. Use a build with the original localStorage import feature. The test installs Sepia there before loading the current version.
+
+For native Android testing, use Firefox on an Android device and repeat the [gallery import checklist](../themes/README.md#testing-imports). Check the file picker, paste, preview cancellation and scrolling with the keyboard open.
