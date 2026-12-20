@@ -1,5 +1,7 @@
 name: Installed Chrome reading position
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [test/reader-stability, ci/illustrated-reading-position]
   workflow_dispatch:

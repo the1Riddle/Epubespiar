@@ -205,3 +205,13 @@ test("clearing extension storage does not resurrect cached themes", async () => 
     assert.deepEqual(state, { installed: [], id: "auto" }),
   );
 });
+
+test("reader aliases apply only to the page and explicit page keys take priority", () => {
+  const theme = {
+    ...sample,
+    variables: { "--content-bg": "#abc", "--content-text": "#456" },
+  };
+  assert.match(themeCSS(theme, dark), /\.epub-renderer\{[^}]*--epub-container-bg:#abc;--text-color:#456/);
+  theme.reader = { "--text-color": "#123", "--content-text": "#fff" };
+  assert.match(themeCSS(theme, dark), /\.epub-renderer\{--text-color:#123;/);
+});

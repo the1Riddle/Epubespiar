@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useTheme } from '../../../composables/useTheme.js';
-import { maxBytes } from '../styles/themes/format.js';
+import { maxBytes, readerColors } from '../styles/themes/format.js';
 
 const {
   inspect,
@@ -59,7 +59,7 @@ const warning = ref('');
 // Resolve the same restricted colour syntax as the reader, including alpha.
 function lowContrast(theme) {
   const base = themes.value.find((t) => t.id === theme.appearance);
-  const vars = { ...base.variables, ...theme.variables, ...theme.reader };
+  const vars = { ...base.variables, ...theme.variables, ...theme.reader, ...readerColors(theme, base) };
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -159,7 +159,7 @@ watch(
           Add theme
         </button>
         <a
-          href="https://github.com/the1Riddle/Epubespiar/tree/pluggable-themes/themes"
+          href="https://github.com/the1Riddle/Epubespiar/tree/main/themes"
           target="_blank"
           rel="noopener noreferrer"
           >Browse themes on GitHub ↗</a

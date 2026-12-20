@@ -2,10 +2,12 @@ const svg = 'http://www.w3.org/2000/svg';
 const blocked = ['form', 'input', 'button', 'textarea', 'select', 'option', 'meta',
   'base', 'link', 'frame', 'frameset', 'iframe', 'object', 'embed', 'script'];
 const svgTags = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line',
-  'polygon', 'polyline', 'text', 'tspan', 'defs', 'title', 'desc', 'image'];
+  'polygon', 'polyline', 'text', 'tspan', 'defs', 'title', 'desc', 'image',
+  'linearGradient', 'radialGradient', 'stop'];
 const svgAttributes = ['viewBox', 'preserveAspectRatio', 'width', 'height', 'x', 'y',
   'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill',
-  'stroke', 'stroke-width', 'transform'];
+  'stroke', 'stroke-width', 'transform', 'id', 'fx', 'fy', 'fr', 'gradientUnits',
+  'gradientTransform', 'spreadMethod', 'offset', 'stop-color', 'stop-opacity'];
 // Publisher styles often select semantic attributes instead of classes.
 const selectorAttributes = ['id', 'class', 'role', 'epub:type'];
 let chapterSanitizer;
@@ -45,7 +47,7 @@ const attributes = new Set([...selectorAttributes, 'title', 'lang', 'dir', 'alt'
 const readingStyles = new Set([
   'display', 'float', 'clear', 'gap', 'align-items', 'vertical-align', 'text-align',
   'text-indent', 'font-weight', 'font-style', 'font-size', 'line-height', 'color',
-  'background-color', 'border-radius', 'width', 'height', 'inline-size', 'block-size',
+  'stop-color', 'stop-opacity', 'background-color', 'border-radius', 'width', 'height', 'inline-size', 'block-size',
   'min-width', 'max-width', 'min-height', 'max-height',
 ]);
 

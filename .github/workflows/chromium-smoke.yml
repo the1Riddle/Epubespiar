@@ -2,7 +2,7 @@ name: Chromium EPUB browser smoke test
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,11 @@ jobs:
           python -m playwright install --with-deps chromium firefox
       - name: Test packaged Chromium EPUB reader against hostile XHTML
         run: python tests/browser_smoke.py
+      - name: Check upgrades, artwork, themes and bookshelf
+        run: |
+          python tests/reader_upgrade.py
+          python tests/theme_browser.py
+          python tests/bookshelf_browser.py
       - name: Verify native chapter rendering in Firefox
         run: python tests/firefox_chapter.py
       - name: Test Firefox extension downloads and Vite reader UI

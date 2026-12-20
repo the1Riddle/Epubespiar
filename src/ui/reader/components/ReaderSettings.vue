@@ -229,6 +229,7 @@
 
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
+import { readerColors } from '../styles/themes/format.js';
 import { useTheme } from '../../../composables/useTheme.js';
 import ThemeManager from './ThemeManager.vue';
 import { useBrowserLocalStorage } from '../../../composables/useBrowserStorage.js';
@@ -256,16 +257,14 @@ const showInlineControls = defineModel('showInlineControls', {
   default: true,
 });
 const emit = defineEmits(['close']);
-const { currentTheme, themeOptions, setTheme, installed, preview } = useTheme();
+const { currentTheme, themes, themeOptions, setTheme, installed, preview } = useTheme();
 function swatch(theme) {
   if (!theme.variables) return;
-  const dark = theme.appearance === 'dark';
-  return {
-    backgroundColor: theme.reader?.['--content-bg'] || theme.variables['--content-bg']
-      || theme.variables['--background-color'] || (dark ? '#2a2a2e' : '#d4d4d7'),
-    color: theme.reader?.['--content-text'] || theme.variables['--content-text']
-      || theme.variables['--text-color'] || (dark ? '#f5f5f5' : '#1a1a1a'),
-  };
+  const base = themes.value.find((t) => t.id === theme.appearance);
+  const colors = readerColors(theme, base);
+  const color = colors['--text-color'];
+  const bg = colors['--epub-container-bg'];
+  return { backgroundColor: bg === 'var(--text-color)' ? color : bg, color };
 }
 const { data: interceptDownloads } = useBrowserLocalStorage('interceptDownloads', false);
 const weights = [

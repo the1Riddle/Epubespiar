@@ -240,6 +240,15 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (target.saved?.scrollPercentage === 100) {
       root.scrollTop = root.scrollHeight;
       endScrollTop = root.scrollTop;
+    } else if (target.saved?.legacy) {
+      // Legacy percentages exclude the visible viewport. With a virtual spine,
+      // estimated heights can drift, so stay within the recorded chapter.
+      const ratio = target.saved.scrollPercentage / 100;
+      if (props.chapters.length === 1) {
+        root.scrollTop = ratio * (root.scrollHeight - root.clientHeight);
+      } else {
+        root.scrollTop += Math.max(top(el), offset - ratio * root.clientHeight);
+      }
     } else {
       root.scrollTop += offset;
     }
@@ -284,7 +293,8 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (!chapter) return scroll();
     const fraction = (target - chapter.start) / (chapter.end - chapter.start);
     scrollToChapter(chapter.index, null, {
-      scrollPercentage: saved.scrollPercentage,
+      legacy: true,
+      scrollPercentage: saved.scrollPercentage || 0,
       chapterProgress: fraction >= 0 && fraction < 1 ? fraction : 0,
     });
   }, { flush: 'post' });

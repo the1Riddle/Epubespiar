@@ -147,6 +147,19 @@ export function parseTheme(text) {
   return theme;
 }
 
+// Prefer the page keys within each scope. Content aliases only affect reading.
+export function readerColors(theme, base) {
+  const color = (key, alias) =>
+    theme.reader?.[key] ?? theme.reader?.[alias] ??
+    theme.variables[key] ?? theme.variables[alias] ?? base.variables[key];
+  const text = color("--text-color", "--content-text");
+  return {
+    "--epub-container-bg": color("--epub-container-bg", "--content-bg"),
+    "--text-color": text === "var(--text-color)"
+      ? theme.variables["--text-color"] ?? base.variables["--text-color"] : text,
+  };
+}
+
 // Only validated colour values and extension-owned selectors reach the stylesheet.
 export function themeCSS(theme, base) {
   const root = ':root[data-theme="' + theme.id + '"]';
@@ -165,6 +178,7 @@ export function themeCSS(theme, base) {
           delete values[key];
       }
     }
+    if (scope === "reader") Object.assign(values, readerColors(theme, base));
     const rules = Object.entries(values)
       .map(([key, value]) => key + ":" + value)
       .join(";");

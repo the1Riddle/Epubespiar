@@ -36,6 +36,8 @@ Use [the source palettes](../themes/) as examples. Each file is at most 64 KiB. 
 
 The appearance selects the light or dark base palette and EPUB chapter treatment. Supply at least one colour in `variables`. Optional `toolbar`, `sidebar`, `reader`, `bookshelf` and `closeButton` objects override individual components. Explicit global values override inherited component defaults. Green sets `inheritScopes` to false to keep its own component styling while inheriting root defaults.
 
+The reader uses `--epub-container-bg` and `--text-color` for the page and accepts `--content-bg` and `--content-text` as aliases. The `reader` section overrides `variables`. Within each section the page keys take priority.
+
 Use [supported colour keys](../src/ui/reader/styles/themes/format.js) with hex colours, rgba(r,g,b,a), black, white, transparent or a reference to var(--text-color). The extension owns all selectors. URLs, scripts and arbitrary CSS are rejected.
 
 ## Development and release

@@ -124,12 +124,18 @@ def exercise(browser, url, path):
                 "name": "Low contrast",
                 "id": "low",
                 "appearance": "light",
-                "variables": {"--text-color": "#fff", "--epub-container-bg": "#fff"},
+                "variables": {"--content-text": "#eee", "--content-bg": "#ddd"},
             }
         )
     )
     click("Preview")
     check("low")
+    assert page.locator(".chapter-section").first.evaluate(
+        "el => getComputedStyle(el).backgroundColor"
+    ) == "rgb(221, 221, 221)"
+    assert page.get_by_text("Reader colours").evaluate(
+        "el => getComputedStyle(el).color"
+    ) == "rgb(238, 238, 238)"
     assert "Low contrast" in page.get_by_role("alert").inner_text()
     click("End preview")
     check("dark")
