@@ -1,3 +1,4 @@
+import { themeCatalog } from './scripts/theme-catalog.js';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve, dirname } from 'path';
@@ -72,7 +73,7 @@ export default defineConfig(({ mode }) => {
   const browser = process.env.BROWSER || 'chrome';
 
   return {
-    plugins: [vue(), copyHtmlToRoot(), patchJszipEval()],
+    plugins: [themeCatalog(), vue(), copyHtmlToRoot(), patchJszipEval()],
     build: {
       outDir: `dist/${browser}`,
       emptyOutDir: true,
