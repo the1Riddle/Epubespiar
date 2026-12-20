@@ -1,12 +1,13 @@
 {
   "name": "epubespiar",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.5.1",
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.dev.js",
     "build:manifest": "node scripts/build-manifest.js",
     "build:assets": "node scripts/copy-assets.js",
+    "build:themes": "node scripts/theme-catalog.js",
     "build:e-handler": "node scripts/e-handler.js",
     "build:content": "vite build --config vite.content.config.js",
     "build:chrome": "cross-env BROWSER=chrome vite build",

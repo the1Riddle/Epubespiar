@@ -93,6 +93,13 @@
             class="settings-panel"
           >
             <section>
+              <button
+                v-if="!preview && installed.some(t => t.id === currentTheme)"
+                class="reset-theme"
+                @click="setTheme('auto')"
+              >
+                Reset to System
+              </button>
               <div class="theme-grid" role="group" aria-label="Reader theme">
                 <button
                   v-for="theme in themeOptions"
@@ -102,16 +109,17 @@
                   :aria-pressed="currentTheme === theme.id"
                   @click="setTheme(theme.id)"
                 >
-                  <span class="theme-preview" :class="`preview-${theme.id}`" aria-hidden="true">
+                  <span class="theme-preview" :class="`preview-${theme.id}`"
+                    :style="swatch(theme)" aria-hidden="true">
                     <span>Aa</span>
                     <i></i>
                     <i></i>
                   </span>
-                  {{ theme.id === 'auto' ? 'Auto' : theme.label }}
+                  {{ theme.name }}
                   <span v-if="currentTheme === theme.id" aria-hidden="true"> ✓</span>
                 </button>
               </div>
-              <p class="hint">Choose the colour theme you prefer above.</p>
+              <ThemeManager />
             </section>
           </div>
 
@@ -222,6 +230,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { useTheme } from '../../../composables/useTheme.js';
+import ThemeManager from './ThemeManager.vue';
 import { useBrowserLocalStorage } from '../../../composables/useBrowserStorage.js';
 import { fontFamilies } from '../../../composables/reader/useReaderSettings.js';
 
@@ -247,7 +256,17 @@ const showInlineControls = defineModel('showInlineControls', {
   default: true,
 });
 const emit = defineEmits(['close']);
-const { currentTheme, themeOptions, setTheme } = useTheme();
+const { currentTheme, themeOptions, setTheme, installed, preview } = useTheme();
+function swatch(theme) {
+  if (!theme.variables) return;
+  const dark = theme.appearance === 'dark';
+  return {
+    backgroundColor: theme.reader?.['--content-bg'] || theme.variables['--content-bg']
+      || theme.variables['--background-color'] || (dark ? '#2a2a2e' : '#d4d4d7'),
+    color: theme.reader?.['--content-text'] || theme.variables['--content-text']
+      || theme.variables['--text-color'] || (dark ? '#f5f5f5' : '#1a1a1a'),
+  };
+}
 const { data: interceptDownloads } = useBrowserLocalStorage('interceptDownloads', false);
 const weights = [
   ['300', 'Light'],
@@ -587,13 +606,26 @@ h3 {
 }
 
 /* ---------- Appearance ---------- */
+.reset-theme {
+  color: #142336;
+  background: #fff;
+  border: 2px solid #142336;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.reset-theme:hover { background: #deeaf8; }
 .theme-grid {
+  max-height: max(140px, 32vh);
+  overflow-y: auto;
+  padding: 3px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 9px;
 }
 
 .theme-option {
+  overflow-wrap: anywhere;
+  min-width: 0;
   padding: 6px 6px 10px;
   font-size: 12px;
 }
@@ -626,21 +658,6 @@ h3 {
 
 .theme-preview i:last-child {
   width: 60%;
-}
-
-.preview-light {
-  background: #f4f3ed;
-  color: #30312f;
-}
-
-.preview-green {
-  background: #1f2937;
-  color: #79d9ac;
-}
-
-.preview-dark {
-  background: #35353b;
-  color: #eee;
 }
 
 .preview-auto {
@@ -814,6 +831,7 @@ select {
   }
 
   .theme-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
   }
 

@@ -1,6 +1,26 @@
-# Epubespiar - EPUB Reader
 
-A powerful browser extension for reading EPUB books directly in your browser with a beautiful library management system.
+<div align="center">
+  <a href="https://github.com/rezzcode/Flanreader">
+     <img src="public/icon/128.png" alt="Flanreader's Logo" />
+  </a>
+
+  <h3 align="center">Flan - EPUB Reader</h3>
+
+  <p align="center">
+    <br />
+    <a href="https://www.youtube.com/channel/UCDDJVUWta7a-GobYKpvXRLg">View Demo</a>
+    ·
+    <a href="https://github.com/rezzcode/Flanreader/issues">Report Bug</a>
+    ·
+    <a href="https://github.com/rezzcode/Flanreader/discussions">Request Feature</a>
+  </p>
+</div>
+
+<br>
+
+## Introduction
+
+Flanreader short for Flan EPUB reader is powerful browser extension for reading EPUB books directly in your browser with a beautiful library management system.
 
 ## Features
 
@@ -137,6 +157,7 @@ For Firefox local-file restrictions, supported fallbacks, and the Mozilla upstre
 
 ## Resources
 
-- [Contributing to Epubespiar](CONTRIBUTING.md) and reader development guides
+- [Contributing to Flanreader](CONTRIBUTING.md) and reader development guides
 - [Keyboard shortcuts](docs/keyboard-shortcuts.md)
+- [Theme gallery and downloads](themes/README.md)
 - [Reader themes](docs/THEMES.md)

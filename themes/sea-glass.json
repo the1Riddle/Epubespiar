@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "sea-glass",
+  "name": "Sea Glass",
+  "author": "Flanreader",
+  "version": "1.0.0",
+  "appearance": "light",
+  "variables": {
+    "--background-color": "#d3e9e5",
+    "--content-bg": "#eff9f6",
+    "--epub-container-bg": "#eff9f6",
+    "--content-text": "#183d40",
+    "--text-color": "#183d40",
+    "--root-text": "#183d40",
+    "--toolbar-bg-color": "#e2f2f0",
+    "--toolbar-bg-secondary": "#d3e9e5",
+    "--toolbar-sp-color": "#96bcb8",
+    "--hover-outline-color": "#006862",
+    "--primary-color": "#006862",
+    "--primary-light": "#c6e6df",
+    "--accent-color": "#006862",
+    "--epub-text-color": "#006862",
+    "--text-muted": "#456763",
+    "--text-color-secondary": "#456763",
+    "--border-color": "#96bcb8",
+    "--button-hover-bg": "#c6e6df",
+    "--card-bg": "#eff9f6",
+    "--input-bg": "#e2f2f0",
+    "--hover-bg": "#c6e6df",
+    "--slider-bg": "#96bcb8",
+    "--chapter-syntax-comment": "#456763",
+    "--chapter-syntax-string": "#006862",
+    "--chapter-syntax-keyword": "#814475",
+    "--chapter-syntax-number": "#814475",
+    "--chapter-syntax-builtin": "#006862"
+  },
+  "toolbar": {
+    "--control-bg": "#eff9f6",
+    "--control-bg-hover": "#c6e6df",
+    "--control-border": "#96bcb8",
+    "--menu-border": "#96bcb8",
+    "--icon-color": "#006862"
+  },
+  "sidebar": {
+    "--sidebar-bg-color": "#e2f2f0",
+    "--active-bg": "#c6e6df",
+    "--link-hover-bg": "#c6e6df",
+    "--footer-border": "#96bcb8"
+  },
+  "reader": {
+    "--heading-color": "#814475",
+    "--text-secondary": "#456763",
+    "--feature-bg": "#e2f2f0",
+    "--feature-bg-hover": "#c6e6df",
+    "--feature-border": "#96bcb8",
+    "--code-bg": "#c6e6df",
+    "--scrollbar-thumb": "#96bcb8",
+    "--scrollbar-thumb-hover": "#456763"
+  }
+}

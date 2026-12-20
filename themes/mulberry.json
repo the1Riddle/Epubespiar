@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "mulberry",
+  "name": "Mulberry",
+  "author": "Flanreader",
+  "version": "1.0.0",
+  "appearance": "dark",
+  "variables": {
+    "--background-color": "#1d1323",
+    "--content-bg": "#301f35",
+    "--epub-container-bg": "#301f35",
+    "--content-text": "#f9e5ee",
+    "--text-color": "#f9e5ee",
+    "--root-text": "#f9e5ee",
+    "--toolbar-bg-color": "#28192e",
+    "--toolbar-bg-secondary": "#1d1323",
+    "--toolbar-sp-color": "#714763",
+    "--hover-outline-color": "#ffa9c7",
+    "--primary-color": "#ffa9c7",
+    "--primary-light": "#4d3152",
+    "--accent-color": "#ffa9c7",
+    "--epub-text-color": "#ffa9c7",
+    "--text-muted": "#cfaec9",
+    "--text-color-secondary": "#cfaec9",
+    "--border-color": "#714763",
+    "--button-hover-bg": "#4d3152",
+    "--card-bg": "#301f35",
+    "--input-bg": "#28192e",
+    "--hover-bg": "#4d3152",
+    "--slider-bg": "#714763",
+    "--chapter-syntax-comment": "#cfaec9",
+    "--chapter-syntax-string": "#ffa9c7",
+    "--chapter-syntax-keyword": "#d7bbff",
+    "--chapter-syntax-number": "#d7bbff",
+    "--chapter-syntax-builtin": "#ffa9c7"
+  },
+  "toolbar": {
+    "--control-bg": "#301f35",
+    "--control-bg-hover": "#4d3152",
+    "--control-border": "#714763",
+    "--menu-border": "#714763",
+    "--icon-color": "#ffa9c7"
+  },
+  "sidebar": {
+    "--sidebar-bg-color": "#28192e",
+    "--active-bg": "#4d3152",
+    "--link-hover-bg": "#4d3152",
+    "--footer-border": "#714763"
+  },
+  "reader": {
+    "--heading-color": "#d7bbff",
+    "--text-secondary": "#cfaec9",
+    "--feature-bg": "#28192e",
+    "--feature-bg-hover": "#4d3152",
+    "--feature-border": "#714763",
+    "--code-bg": "#4d3152",
+    "--scrollbar-thumb": "#714763",
+    "--scrollbar-thumb-hover": "#cfaec9"
+  }
+}

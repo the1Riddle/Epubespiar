@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "polar-night",
+  "name": "Polar Night",
+  "author": "Flanreader",
+  "version": "1.0.0",
+  "appearance": "dark",
+  "variables": {
+    "--background-color": "#101a29",
+    "--content-bg": "#202b3c",
+    "--epub-container-bg": "#202b3c",
+    "--content-text": "#e4edf8",
+    "--text-color": "#e4edf8",
+    "--root-text": "#e4edf8",
+    "--toolbar-bg-color": "#182335",
+    "--toolbar-bg-secondary": "#101a29",
+    "--toolbar-sp-color": "#49607b",
+    "--hover-outline-color": "#89dafa",
+    "--primary-color": "#89dafa",
+    "--primary-light": "#31465f",
+    "--accent-color": "#89dafa",
+    "--epub-text-color": "#89dafa",
+    "--text-muted": "#afc1da",
+    "--text-color-secondary": "#afc1da",
+    "--border-color": "#49607b",
+    "--button-hover-bg": "#31465f",
+    "--card-bg": "#202b3c",
+    "--input-bg": "#182335",
+    "--hover-bg": "#31465f",
+    "--slider-bg": "#49607b",
+    "--chapter-syntax-comment": "#afc1da",
+    "--chapter-syntax-string": "#89dafa",
+    "--chapter-syntax-keyword": "#f4c788",
+    "--chapter-syntax-number": "#f4c788",
+    "--chapter-syntax-builtin": "#89dafa"
+  },
+  "toolbar": {
+    "--control-bg": "#202b3c",
+    "--control-bg-hover": "#31465f",
+    "--control-border": "#49607b",
+    "--menu-border": "#49607b",
+    "--icon-color": "#89dafa"
+  },
+  "sidebar": {
+    "--sidebar-bg-color": "#182335",
+    "--active-bg": "#31465f",
+    "--link-hover-bg": "#31465f",
+    "--footer-border": "#49607b"
+  },
+  "reader": {
+    "--heading-color": "#f4c788",
+    "--text-secondary": "#afc1da",
+    "--feature-bg": "#182335",
+    "--feature-bg-hover": "#31465f",
+    "--feature-border": "#49607b",
+    "--code-bg": "#31465f",
+    "--scrollbar-thumb": "#49607b",
+    "--scrollbar-thumb-hover": "#afc1da"
+  }
+}
