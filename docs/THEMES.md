@@ -1,5 +1,7 @@
 # Reader themes
 
+[Browse the theme gallery](../themes/README.md) for screenshots, importable JSON files and contribution instructions.
+
 Open a book and go to **Settings → Appearance**. System follows the operating system. Light, Green and Dark ship with the reader.
 
 ## Install or share a palette

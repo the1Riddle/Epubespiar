@@ -155,4 +155,5 @@ Both paths end by opening the extension reader with:
 
 - [Contributing to Flanreader](CONTRIBUTING.md) and reader development guides
 - [Keyboard shortcuts](docs/keyboard-shortcuts.md)
+- [Theme gallery and downloads](themes/README.md)
 - [Reader themes](docs/THEMES.md)

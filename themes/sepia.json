@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "id": "sepia",
+  "name": "Sepia",
+  "author": "Flanreader",
+  "version": "1.0.0",
+  "appearance": "light",
+  "variables": {
+    "--background-color": "#eaddc3",
+    "--content-bg": "#f9efd9",
+    "--epub-container-bg": "#f9efd9",
+    "--content-text": "#412f21",
+    "--text-color": "#412f21",
+    "--root-text": "#412f21",
+    "--toolbar-bg-color": "#f3e6ca",
+    "--toolbar-bg-secondary": "#eaddc3",
+    "--toolbar-sp-color": "#c5aa81",
+    "--hover-outline-color": "#914413",
+    "--primary-color": "#914413",
+    "--primary-light": "#ecd8b2",
+    "--accent-color": "#914413",
+    "--epub-text-color": "#914413",
+    "--text-muted": "#745d45",
+    "--text-color-secondary": "#745d45",
+    "--border-color": "#c5aa81",
+    "--button-hover-bg": "#ecd8b2",
+    "--card-bg": "#f9efd9",
+    "--input-bg": "#f3e6ca",
+    "--hover-bg": "#ecd8b2",
+    "--slider-bg": "#c5aa81",
+    "--chapter-syntax-comment": "#745d45",
+    "--chapter-syntax-string": "#914413",
+    "--chapter-syntax-keyword": "#16645b",
+    "--chapter-syntax-number": "#16645b",
+    "--chapter-syntax-builtin": "#914413"
+  },
+  "toolbar": {
+    "--control-bg": "#f9efd9",
+    "--control-bg-hover": "#ecd8b2",
+    "--control-border": "#c5aa81",
+    "--menu-border": "#c5aa81",
+    "--icon-color": "#914413"
+  },
+  "sidebar": {
+    "--sidebar-bg-color": "#f3e6ca",
+    "--active-bg": "#ecd8b2",
+    "--link-hover-bg": "#ecd8b2",
+    "--footer-border": "#c5aa81"
+  },
+  "reader": {
+    "--heading-color": "#16645b",
+    "--text-secondary": "#745d45",
+    "--feature-bg": "#f3e6ca",
+    "--feature-bg-hover": "#ecd8b2",
+    "--feature-border": "#c5aa81",
+    "--code-bg": "#ecd8b2",
+    "--scrollbar-thumb": "#c5aa81",
+    "--scrollbar-thumb-hover": "#745d45"
+  }
+}
