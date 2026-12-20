@@ -133,7 +133,7 @@ export default function useBookStorage() {
 
         request.onsuccess = () => {
           const books = request.result || [];
-          books.sort((a, b) => new Date(b.lastOpened) - new Date(a.lastOpened));
+          books.sort((a, b) => new Date(b.lastOpened || 0) - new Date(a.lastOpened || 0));
           resolve(books);
         };
 

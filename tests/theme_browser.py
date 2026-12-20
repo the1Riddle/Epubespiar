@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
-def make_book(path):
+def make_book(path, title="Theme test"):
     with ZipFile(path, "w") as book:
         book.writestr("mimetype", "application/epub+zip")
         book.writestr(
@@ -19,10 +19,10 @@ def make_book(path):
         )
         book.writestr(
             "book.opf",
-            """
+            f"""
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
         <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-        <dc:title>Theme test</dc:title><dc:identifier id="id">theme-test</dc:identifier>
+        <dc:title>{title}</dc:title><dc:identifier id="id">theme-test</dc:identifier>
         <dc:language>en</dc:language></metadata>
         <manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest>
         <spine><itemref idref="a"/></spine></package>""",
@@ -141,7 +141,7 @@ def exercise(browser, url, path):
     context.close()
 
 
-if __name__ == "__main__":
+def run(test):
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
@@ -157,9 +157,13 @@ if __name__ == "__main__":
         make_book(path)
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
-            exercise(
+            test(
                 browser, f"http://127.0.0.1:{server.server_port}/reader.html", path
             )
             browser.close()
         server.shutdown()
-        print("Mobile reader lifecycle passed")
+
+
+if __name__ == "__main__":
+    run(exercise)
+    print("Mobile reader lifecycle passed")

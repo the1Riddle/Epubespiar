@@ -40,7 +40,7 @@
       @download-epub="downloadEpub"
     />
 
-    <bookshelf-sidebar :isOpen="bookshelfOpen" :books="shelfBooks" :isBookLoaded="isBookLoaded" @close="bookshelfOpen = false" @file-upload="file => loadEpub(file)" @book-select="openShelfBook" @book-deleted="refreshShelf" />
+    <bookshelf-sidebar :isOpen="bookshelfOpen" :books="shelfBooks" :isBookLoaded="isBookLoaded" @close="bookshelfOpen = false" @file-upload="file => loadEpub(file)" @book-select="openShelfBook" @book-deleted="shelfChanged" />
     <div class="main-content">
       <div
         v-if="sidebarOpen"
@@ -77,7 +77,7 @@
 </template>
 
 <script>
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref, shallowRef, onMounted, onUnmounted } from 'vue';
 import BookshelfSidebar from './components/BookshelfSidebar.vue';
 import useBookStorage from '../../composables/useBookStorage.js';
 import HeaderToolbar from './components/HeaderToolbar.vue';
@@ -137,13 +137,44 @@ export default {
     });
 
     const bookshelfOpen = ref(false);
-    const shelfBooks = ref([]);
+    const shelfBooks = shallowRef([]);
     const storage = useBookStorage();
+    // Refresh after writes, not while animating an unchanged library.
+    const shelfChannel = typeof BroadcastChannel === 'function'
+      ? new BroadcastChannel('epub-reader-library') : null;
+    let shelfDirty = true;
+    let revision = 0;
     const refreshShelf = async () => {
-      try { shelfBooks.value = await storage.getAllBooks(); }
-      catch { addNotification({message:'Could not load library', type:'error'}); }
+      const request = ++revision;
+      shelfDirty = false;
+      try {
+        const books = await storage.getAllBooks();
+        if (request === revision) shelfBooks.value = books;
+      } catch {
+        if (request !== revision) return;
+        shelfDirty = true;
+        addNotification({ message: 'Could not load library', type: 'error' });
+      }
     };
-    const toggleBookshelf = () => { bookshelfOpen.value = !bookshelfOpen.value; sidebarOpen.value = false; refreshShelf(); };
+    const shelfChanged = () => {
+      shelfChannel?.postMessage('changed');
+      return refreshShelf();
+    };
+    if (shelfChannel) {
+      shelfChannel.onmessage = () => {
+        shelfDirty = true;
+        if (bookshelfOpen.value) refreshShelf();
+      };
+    }
+    const openLibrary = () => {
+      bookshelfOpen.value = true;
+      sidebarOpen.value = false;
+      if (shelfDirty || !shelfChannel) refreshShelf();
+    };
+    const toggleBookshelf = () => {
+      if (bookshelfOpen.value) bookshelfOpen.value = false;
+      else openLibrary();
+    };
     const openShelfBook = async book => {
       try {
         const saved = await storage.getBook(book.id);
@@ -152,7 +183,7 @@ export default {
       } catch { addNotification({message:'Could not open saved book', type:'error'}); }
     };
     const loader = useBookLoader({
-      onSaved: refreshShelf,
+      onSaved: shelfChanged,
       onOpened: () => { bookshelfOpen.value = false; },
       persistReadingPosition: readingPosition.persistReadingPosition,
       refs: {
@@ -185,10 +216,8 @@ export default {
       settingsOpen.value = false;
       readingPosition.dispose();
       resetReaderState();
-      bookshelfOpen.value = true;
-      refreshShelf();
+      openLibrary();
       currentEpubUrl.value = null;
-      sidebarOpen.value = false;
       
       const homeUrl = `${window.location.pathname}${window.location.hash || ''}`;
       window.history.replaceState({}, '', homeUrl);
@@ -250,7 +279,7 @@ export default {
       actions: {
         openSettings: { enabled: canAdjustBook, run: () => { settingsOpen.value = true; } },
         openToc: { enabled: () => isBookLoaded.value, run: () => { bookshelfOpen.value = false; sidebarOpen.value = true; } },
-        openLibrary: { run: () => { bookshelfOpen.value = true; sidebarOpen.value = false; refreshShelf(); } },
+        openLibrary: { run: openLibrary },
         openBook: { enabled: () => !!headerToolbar.value, run: () => headerToolbar.value.openFilePicker() },
         closeBook: { enabled: () => isBookLoaded.value, run: handleCloseBook },
         zoomOut: { enabled: canAdjustBook, run: zoomOut },
@@ -299,6 +328,7 @@ export default {
       settingsReady.then(() => loader.loadBookFromUrl());
     });
     onUnmounted(() => {
+      shelfChannel?.close();
       document.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchend', handleTouchEnd);
@@ -308,7 +338,7 @@ export default {
 
     return {
       headerToolbar,
-      bookshelfOpen, shelfBooks, toggleBookshelf, openShelfBook, refreshShelf,
+      bookshelfOpen, shelfBooks, toggleBookshelf, openShelfBook, shelfChanged,
       sidebarOpen, currentPage, totalPages,
       settingsOpen, fontWeight, fontFamily, showInlineControls, currentChapterTitle,
       zoomLevel, fontSize, bookContent, tableOfContents,
