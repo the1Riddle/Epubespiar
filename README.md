@@ -1,4 +1,24 @@
-# Flan - EPUB Reader
+
+<div align="center">
+  <a href="https://github.com/rezzcode/Flanreader">
+     <img src="public/icon/128.png" alt="Flanreader's Logo" />
+  </a>
+
+  <h3 align="center">Flan - EPUB Reader</h3>
+
+  <p align="center">
+    <br />
+    <a href="https://www.youtube.com/channel/UCDDJVUWta7a-GobYKpvXRLg">View Demo</a>
+    ·
+    <a href="https://github.com/rezzcode/Flanreader/issues">Report Bug</a>
+    ·
+    <a href="https://github.com/rezzcode/Flanreader/discussions">Request Feature</a>
+  </p>
+</div>
+
+<br>
+
+## Introduction
 
 Flanreader short for Flan EPUB reader is powerful browser extension for reading EPUB books directly in your browser with a beautiful library management system.
 
