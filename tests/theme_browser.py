@@ -44,6 +44,9 @@ def exercise(browser, url, path):
         color_scheme="dark",
     )
     page = context.new_page()
+    readback_warnings = []
+    page.on("console", lambda msg: readback_warnings.append(msg.text)
+            if "willReadFrequently" in msg.text else None)
     page.set_default_timeout(5000)
     page.goto(url)
 
@@ -134,6 +137,7 @@ def exercise(browser, url, path):
     click("Install theme")
     click("Cancel")
     assert page.locator(".theme-option").count() == 4
+    assert not readback_warnings, readback_warnings
     context.close()
 
 

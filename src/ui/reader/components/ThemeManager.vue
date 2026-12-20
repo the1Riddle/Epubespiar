@@ -60,7 +60,9 @@ const warning = ref('');
 function lowContrast(theme) {
   const base = themes.value.find((t) => t.id === theme.appearance);
   const vars = { ...base.variables, ...theme.variables, ...theme.reader };
-  const ctx = document.createElement('canvas').getContext('2d');
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return false;
   function luminance(color) {
     ctx.fillStyle =
