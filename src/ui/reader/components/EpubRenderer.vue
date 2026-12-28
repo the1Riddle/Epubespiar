@@ -25,7 +25,11 @@
       @click="handleContentClick"
     >
       <div class="zoom-space" :style="{ height: `${scaledContentHeight}px` }">
-        <div ref="contentWrapper" class="content-wrapper" :style="{ transform: `scale(${zoomLevel})`, '--chapter-page-height': `${viewportHeight / zoomLevel}px` }">
+        <div ref="contentWrapper" class="content-wrapper" :style="{
+          transform: `scale(${zoomLevel})`,
+          '--reader-zoom': zoomLevel,
+          '--chapter-page-height': `${viewportHeight / zoomLevel}px`,
+        }">
           <article
             v-for="(chapter, index) in chapters"
             :key="index"
@@ -310,7 +314,8 @@ export default {
   left: 50%;
   translate: -50% 0;
   transform-origin: top center;
-  max-width: 980px;
+  /* Fit the scaled page inside the scrollport before the browser wraps text. */
+  max-width: min(980px, 100% / var(--reader-zoom));
   margin: 0 auto;
   width: 100%;
   background: transparent;
@@ -319,6 +324,7 @@ export default {
 .chapter-section {
   box-sizing: border-box;
   display: flow-root;
+  overflow-wrap: anywhere;
   min-height: var(--chapter-page-height, 0px);
   padding: 24px 56px 48px;
   background: var(--epub-container-bg, white);
@@ -382,7 +388,7 @@ export default {
 
 @media (max-width: 767px) {
   .chapter-section {
-    padding: 16px 14px 40px;
+    padding: 16px min(14px, 14px / var(--reader-zoom)) 40px;
   }
 
   .chapter-header h2 {
