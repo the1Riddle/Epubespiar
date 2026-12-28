@@ -19,13 +19,16 @@ def check_progress(page, path):
                       + ''.join(items) + '</manifest><spine>' + ''.join(spine) + '</spine></package>')
 
     # v0.4.0 recorded chapterHref and a whole-book percentage, without a block.
-    page.evaluate("""async () => {
+    # Closing the previous book can still be saving the same positions map.
+    page.evaluate("""() => {
         const key = 'readerReadingPositions';
-        const storage = window.chrome?.storage?.local;
-        const saved = storage ? (await storage.get(key))[key] : JSON.parse(localStorage.getItem('local_' + key));
-        const positions = {...saved, 'meta:progress::unknown author': {chapterHref:'c2.xhtml', scrollPercentage:10}};
-        if (storage) await storage.set({[key]:positions});
-        else localStorage.setItem('local_' + key, JSON.stringify(positions));
+        return navigator.locks.request(key, async () => {
+            const storage = window.chrome?.storage?.local;
+            const saved = storage ? (await storage.get(key))[key] : JSON.parse(localStorage.getItem('local_' + key));
+            const positions = {...saved, 'meta:progress::unknown author': {chapterHref:'c2.xhtml', scrollPercentage:10}};
+            if (storage) await storage.set({[key]:positions});
+            else localStorage.setItem('local_' + key, JSON.stringify(positions));
+        });
     }""")
     page.locator('.hidden-input').set_input_files(path)
     page.wait_for_function("""() => {
