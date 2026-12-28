@@ -268,10 +268,10 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
     const blocks = shadow?.querySelectorAll(blockSelector) || [];
     const viewportTop = root.getBoundingClientRect().top + root.clientTop;
-    const block = Array.prototype.findIndex.call(blocks, node =>
+    let block = Array.prototype.findIndex.call(blocks, node =>
       node.getBoundingClientRect().bottom > viewportTop);
     const passage = blocks[block];
-    const blockOffset = passage ? top(passage) : 0;
+    let blockOffset = passage ? top(passage) : 0;
     // Keep the original character across successive reflows. The new line
     // may start a few words earlier, which would otherwise accumulate drift.
     let line;
@@ -279,6 +279,15 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       line = { textOffset: passageAnchor.textOffset, lineOffset: passageAnchor.offset };
     } else if (blockOffset < -1 && !end) {
       line = captureLine(passage, viewportTop, root.clientHeight);
+      // If only a clipped last line remains, the paragraph's start can be
+      // screens away. Anchor the next visible block at its current offset.
+      if (!line && blocks[block + 1]) {
+        const nextTop = top(blocks[block + 1]);
+        if (nextTop >= 0 && nextTop < root.clientHeight) {
+          block++;
+          blockOffset = nextTop;
+        }
+      }
     }
     return {
       version: 2,

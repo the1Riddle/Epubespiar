@@ -210,12 +210,13 @@ class ReaderReflow(unittest.TestCase):
         self.assertAlmostEqual(before, 10, delta=2)
         self.assertAlmostEqual(after, before, delta=2)
 
-    def open_mobile_book(self, words):
+    def open_mobile_book(self, *paragraphs):
         make_book(self.path)
         with ZipFile(self.path) as source:
             files = {name: source.read(name) for name in source.namelist()}
+        body = ''.join(f'<p>{text}</p>' for text in paragraphs)
         files["a.xhtml"] = ('<html xmlns="http://www.w3.org/1999/xhtml">'
-                            f'<body><p>{words}</p></body></html>')
+                            f'<body>{body}</body></html>')
         with ZipFile(self.path, "w") as book:
             for name, data in files.items():
                 book.writestr(name, data)
@@ -286,6 +287,23 @@ class ReaderReflow(unittest.TestCase):
             self.assertLessEqual(abs(gap), 1)
             expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
 
+    def test_zoom_near_the_end_of_a_long_paragraph(self):
+        page = self.open_mobile_book("A long paragraph. " * 300, "The next passage. " * 200)
+        following = page.locator("#chapter-0 p").nth(1)
+        before = following.evaluate("""p => {
+            const root = document.querySelector('#book-content');
+            const top = () => root.getBoundingClientRect().top;
+            // Only the bottom of the preceding paragraph's last line is visible.
+            root.scrollTop += p.previousElementSibling.getBoundingClientRect().bottom - top() - 8;
+            return p.getBoundingClientRect().top - top();
+        }""")
+        self.assertTrue(0 < before < 50, before)
+        for zoom in (150, 100):
+            self.set_zoom(page, zoom)
+            after = following.evaluate("""p => p.getBoundingClientRect().top -
+                document.querySelector('#book-content').getBoundingClientRect().top""")
+            self.assertAlmostEqual(after, before, delta=2)
+
     def test_zoom_keeps_mobile_text_visible(self):
         page = self.open_mobile_book("There is a passage to read on this page of our book. " * 30)
         paragraph = page.locator("#chapter-0 p")
@@ -295,6 +313,12 @@ class ReaderReflow(unittest.TestCase):
             for width in (360, 320, 430):
                 with self.subTest(width=width, zoom=zoom):
                     page.set_viewport_size({"width": width, "height": 740})
+                    # ResizeObserver applies the new width after the viewport changes.
+                    page.wait_for_function("""width => {
+                        const root = document.querySelector('#book-content');
+                        return window.innerWidth === width &&
+                            root.querySelector('.zoom-space').offsetWidth === root.clientWidth;
+                    }""", arg=width)
                     # The reader clips overflow, so measure the actual text.
                     scale, left, right = paragraph.evaluate("""p => {
                         const root = document.querySelector('#book-content');

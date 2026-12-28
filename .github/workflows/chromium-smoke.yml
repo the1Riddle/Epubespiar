@@ -39,24 +39,30 @@ jobs:
       - name: Verify native chapter rendering in Firefox
         run: python tests/firefox_chapter.py
       - name: Start the Vite reader for browser tests
+        id: reader
         run: |
           pnpm run dev --host localhost --strictPort > /tmp/epubespiar-vite.log 2>&1 &
           curl --retry 15 --retry-connrefused -fsS http://localhost:8080/ >/dev/null
       - name: Test Firefox extension downloads and Vite reader UI
         run: python tests/firefox_download.py
       - name: Check text reflow and reading position in Chromium
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
         run: python -u tests/reader_reflow.py -v
       - name: Check text reflow and reading position in Firefox
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
         run: BROWSER=firefox python -u tests/reader_reflow.py -v
       - name: Check continuous scrolling and chapter eviction
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
         run: |
           python -u tests/continuous_reader.py
           BROWSER=firefox python -u tests/continuous_reader.py
       - name: Stress large books and repeated imports
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
         run: |
           python -u tests/reader_stress.py
           BROWSER=firefox python -u tests/reader_stress.py
       - name: Check Firefox toolbar launch and theme persistence
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
         run: |
           python tests/toolbar_firefox.py
           python tests/theme_firefox.py
