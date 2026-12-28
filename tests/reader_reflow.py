@@ -92,6 +92,124 @@ class ReaderReflow(unittest.TestCase):
                 self.assertLessEqual(abs(offset), 2)
                 expect(chapter.locator('h1')).to_be_in_viewport()
 
+    def test_current_chapter_image_after_manual_scroll(self):
+        write_book(self.path, sized=False)
+        page = self.open_book(viewport={"width": 1280, "height": 800})
+        page.get_by_text("Jump to illustrated passage", exact=True).click()
+        chapter = page.locator('#chapter-24')
+        expect(chapter.locator('#passage')).to_be_in_viewport()
+        chapter.locator('img').evaluate('img => img.decode()')
+        offsets = chapter.evaluate("""async article => {
+            const root = document.querySelector('#book-content');
+            const shadow = article.querySelector('.chapter-content-host').shadowRoot;
+            const image = shadow.querySelector('img');
+            const line = shadow.querySelectorAll('p')[6];
+            const top = () => line.getBoundingClientRect().top - root.getBoundingClientRect().top;
+            const settle = async () => {
+                for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+            };
+            await settle();
+            root.scrollTop += 250;
+            await settle();
+            const before = top();
+            image.style.height = (image.offsetHeight + 105) + 'px';
+            await settle();
+            const grown = top();
+            root.scrollTop += 80;
+            image.style.height = (image.offsetHeight - 60) + 'px';
+            // Another layout change can arrive after resize compensation
+            // but before the pending scroll callback runs.
+            await new Promise(requestAnimationFrame);
+            image.style.height = (image.offsetHeight + 35) + 'px';
+            await settle();
+            const moved = top();
+            // Without shadow-aware caret lookup the top probe may land in
+            // the space between paragraphs. Keep the next line in place.
+            Object.defineProperty(document, 'caretPositionFromPoint', {value: undefined});
+            line.style.marginTop = '48px';
+            await settle();
+            root.scrollTop += top() - 24;
+            await settle();
+            const gap = top();
+            image.style.height = (image.offsetHeight - 190) + 'px';
+            await settle();
+            return [before, grown, moved, gap, top()];
+        }""")
+        before, grown, moved, gap, shrunk = offsets
+        self.assertTrue(0 <= before < 50, offsets)
+        self.assertAlmostEqual(grown, before, delta=2)
+        self.assertAlmostEqual(moved, before - 80, delta=2)
+        self.assertAlmostEqual(gap, 24, delta=2)
+        self.assertAlmostEqual(shrunk, gap, delta=2)
+
+    def test_inline_image_above_and_below_text(self):
+        image = '<img style="display:block;width:80px;height:100px"/>'
+        words = ' '.join(f'word{i:04d}' for i in range(1000))
+        page = self.open_mobile_book(f'{image}<span id="prose">{words}</span>{image}')
+        self.set_zoom(page, 125)
+        offsets = page.locator('#prose').evaluate("""async span => {
+            const root = document.querySelector('#book-content');
+            const [above, below] = span.parentNode.querySelectorAll('img');
+            const range = new Range();
+            range.setStart(span.firstChild, 300 * 9);
+            range.setEnd(span.firstChild, 300 * 9 + 8);
+            const top = () => range.getBoundingClientRect().top - root.getBoundingClientRect().top;
+            const settle = async () => {
+                for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+            };
+            await settle();
+            // The first resize settles at the heading, one frame before
+            // the reader scrolls. Only the second resize should move us.
+            above.style.height = '125px';
+            await new Promise(requestAnimationFrame);
+            const start = root.scrollTop;
+            // An image can finish loading before the first scroll event.
+            root.scrollTop += top() - 15;
+            above.style.height = '200px';
+            await settle();
+            const before = top();
+            above.style.height = '400px';
+            below.style.height = '450px';
+            await settle();
+            const grown = top();
+            below.style.height = '70px';
+            await settle();
+            return [start, before, grown, top()];
+        }""")
+        self.assertEqual(offsets[0], 0)
+        for offset in offsets[1:]:
+            self.assertAlmostEqual(offset, 15, delta=2)
+
+    def test_delayed_image_decode_after_ordinary_scroll(self):
+        write_book(self.path, sized=False)
+        page = self.open_book(viewport={"width": 1024, "height": 480})
+        # Withhold the real illustration until its caption has scrolled past.
+        # No saved position or fragment jump establishes the anchor here.
+        result = page.locator('#chapter-0 img').evaluate("""async image => {
+            const root = document.querySelector('#book-content');
+            const line = image.getRootNode().querySelectorAll('p')[5];
+            const top = () => line.getBoundingClientRect().top - root.getBoundingClientRect().top;
+            const settle = async () => {
+                for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+            };
+            const src = image.src;
+            image.removeAttribute('src');
+            await settle();
+            root.scrollTop += top() - 10;
+            await settle();
+            const before = top();
+            const height = image.offsetHeight;
+            image.loading = 'eager';
+            image.src = src;
+            await image.decode();
+            await settle();
+            return [before, top(), image.offsetHeight - height];
+        }""")
+        before, after, growth = result
+        self.assertGreater(growth, 1000)
+        self.assertAlmostEqual(before, 10, delta=2)
+        self.assertAlmostEqual(after, before, delta=2)
+
     def open_mobile_book(self, words):
         make_book(self.path)
         with ZipFile(self.path) as source:

@@ -12,6 +12,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let anchorTop = 0;
   let anchorScrollTop = 0;
   let passageAnchor = null;
+  let observedHost = null;
   let direction = 1;
   let destination = null;
   let frame = 0;
@@ -66,49 +67,97 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     return Math.max(1, Math.min(99, Math.round(100 * before / (before + after))));
   }
 
-  function releasePassage() {
-    if (!passageAnchor) return;
-    observer.unobserve(passageAnchor.host);
-    passageAnchor = null;
+  function observePassage(host = null, point = null) {
+    passageAnchor = point;
+    if (observedHost === host) return;
+    if (observedHost) observer.unobserve(observedHost);
+    observedHost = host;
+    // The article's minimum height can mask changes to its contents.
+    if (host) observer.observe(host);
   }
 
-  function compensate() {
+  function trackVisibleText(root, previousRange) {
+    if (pinnedToEnd) return observePassage();
+    if (passageAnchor) return;
+    const host = elements.get(anchor).querySelector('.chapter-content-host');
+    if (!host?.shadowRoot) return observePassage();
+
+    // Hit-test the current line without scanning the chapter or changing
+    // the user's selection. A block alone can contain both image and text.
+    const shadow = host.shadowRoot;
+    const viewport = root.getBoundingClientRect();
+    const x = viewport.left + root.clientLeft + root.clientWidth / 2;
+    // At a chapter heading keep the start pinned. Sample the last visible
+    // line in case a first scroll passes a loading image before its event.
+    const atStart = anchorTop >= -1;
+    const y = viewport.top + root.clientTop + (atStart ? root.clientHeight - 12 : 12);
+    const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: [shadow] });
+    const node = caret?.offsetNode;
+    if (node?.nodeType === Node.TEXT_NODE && node.length && shadow.contains(node)) {
+      const range = previousRange || document.createRange();
+      const start = Math.min(caret.offset, node.length - 1);
+      range.setStart(node, start);
+      range.setEnd(node, start + 1);
+      const rect = range.getBoundingClientRect();
+      if (rect.height && rect.bottom > viewport.top && rect.top < viewport.bottom) {
+        return observePassage(host, { node, range, atStart, offset: rect.top - viewport.top - root.clientTop });
+      }
+    }
+    // Older engines may only return the shadow host for a caret hit.
+    // Probe just inside the page too, in case the first hit is a margin.
+    for (let i = 0; i < 3; i++) {
+      const element = shadow.elementFromPoint(x, y + i * (atStart ? -24 : 24));
+      if (element && shadow.contains(element) && element.closest(blockSelector)) {
+        return observePassage(host, { node: element, atStart, offset: top(element) });
+      }
+    }
+    observePassage();
+  }
+
+  function compensate(resized = false) {
     const root = container.value;
     if (!root || stopped || destination || !elements.has(anchor)) return;
     const movement = root.scrollTop - anchorScrollTop;
-    if (movement) {
-      releasePassage();
-      pinnedToEnd = false;
-    }
+    if (passageAnchor && !passageAnchor.node.isConnected) observePassage();
+    const point = passageAnchor;
+    if (movement) pinnedToEnd = false;
     if (pinnedToEnd) {
       root.scrollTop = root.scrollHeight;
     } else {
-      // A lazy image can move the destination inside a stationary article.
-      if (passageAnchor && !passageAnchor.node.isConnected) releasePassage();
-      const shift = passageAnchor
-        ? top(passageAnchor.range || passageAnchor.node) - passageAnchor.offset
+      // Remove the user's own movement from the measured layout change.
+      const shift = point && (!point.atStart || movement >= root.clientHeight - 12)
+        ? top(point.range || point.node) - point.offset + movement
         : top(elements.get(anchor)) - anchorTop + movement;
-      if (Math.abs(shift) <= 0.5) return;
-      if (movement) {
+      if (movement && Math.abs(shift) > 0.5) {
         // Keep a scroll within this chapter relative to its moving text.
         // A jump outside it or to a chapter boundary has its own destination.
         const offset = movement - anchorTop;
         if (offset < 0 || offset >= elements.get(anchor).getBoundingClientRect().height ||
             atEnd(root) || Math.abs(top(elements.get(indexAt(1)))) <= 1) return;
       }
-      root.scrollTop += shift;
+      if (Math.abs(shift) > 0.5) root.scrollTop += shift;
+      else if (!resized || movement) return;
     }
     rememberAnchor();
+    // A neighbor can mount and an image can grow before the same scroll
+    // frame. Retarget immediately after correcting the first change.
+    // At a stationary heading only refresh the line before paint.
+    if (movement || (resized && anchorTop >= -1 && (!point || point.atStart))) {
+      passageAnchor = null;
+      trackVisibleText(root, point?.range);
+    }
   }
 
-  function resize() {
+  function resize(beforePaint = false) {
     if (!container.value || stopped) return;
     updateHeight();
-    nextTick(compensate);
+    nextTick(() => compensate(beforePaint));
     scroll();
   }
 
-  const observer = new ResizeObserver(resize);
+  // Mounting a neighbor can also call resize between frames. Only the
+  // observer supplies a new visual reference at a chapter heading.
+  const observer = new ResizeObserver(() => resize(true));
 
   function setChapterRef(index, el) {
     const old = elements.get(index);
@@ -180,14 +229,18 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       frame = 0;
       const root = container.value;
       if (stopped || !root || !elements.size || destination) return;
+      // Reuse the previous line's range when scrolling within a chapter.
+      const previousRange = passageAnchor?.range;
       compensate();
       // A fractional chapter top can round down to a whole scroll pixel.
       const first = indexAt(1);
       const last = indexAt(root.clientHeight);
+      if (first !== anchor || root.scrollTop !== anchorScrollTop) passageAnchor = null;
       if (first !== anchor) direction = first > anchor ? 1 : -1;
       anchor = first;
       rememberAnchor();
       pinnedToEnd = atEnd(root);
+      trackVisibleText(root, previousRange);
       const key = [first, last, props.fullBook].join('/');
       if (previous !== key) refresh(first, last);
       previous = key;
@@ -274,12 +327,9 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     }
     rememberAnchor();
     if (point) {
-      // The article's minimum height can mask changes to its contents.
-      const host = shadow.host;
-      passageAnchor = {
-        node: point, host, range, offset: pointOffset, textOffset: target.saved?.textOffset,
-      };
-      observer.observe(host);
+      observePassage(shadow.host, {
+        node: point, range, offset: pointOffset, textOffset: target.saved?.textOffset,
+      });
     }
     destination = null;
     previous = '';
@@ -288,7 +338,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   function scrollToChapter(index, fragment = null, saved = null) {
     if (!elements.has(index)) return;
-    releasePassage();
+    observePassage();
     pinnedToEnd = false;
     lastReading = null;
     destination = { index, fragment, saved };
@@ -333,7 +383,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   onBeforeUnmount(() => {
     stopped = true;
     cancelAnimationFrame(frame);
-    releasePassage();
+    observePassage();
     observer.disconnect();
   });
 

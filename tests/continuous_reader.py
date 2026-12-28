@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     page.wait_for_timeout(150)
     assert abs(offset(target) + 300) <= 2
     resize_illustration(1600)
-    assert offset(target) < -150
+    assert abs(offset(target) + 300) <= 2, offset(target)
     page.keyboard.press("Alt+,")
     page.wait_for_timeout(350)
     root.evaluate('el=>el.scrollTop=0')
