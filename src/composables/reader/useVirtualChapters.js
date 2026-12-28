@@ -9,12 +9,13 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let windowIndices = new Set();
   let anchor = 0;
   let anchorTop = 0;
+  let anchorScrollTop = 0;
   let passageAnchor = null;
   let direction = 1;
   let destination = null;
   let frame = 0;
   let stopped = false;
-  let endScrollTop = null;
+  let pinnedToEnd = false;
   let progress = 1;
   let lastReading = null;
 
@@ -33,11 +34,9 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     return lo;
   }
 
-  // A scroll frame can run before ResizeObserver delivers a new height.
-  // Reconcile the previous chapter's document coordinate before hit testing,
-  // so expanding a preceding article cannot become a navigation event.
-  function documentTop(index) {
-    return top(elements.get(index)) + container.value.scrollTop;
+  function rememberAnchor() {
+    anchorScrollTop = container.value.scrollTop;
+    anchorTop = top(elements.get(anchor));
   }
 
   // Map a viewport edge to the spine. Only the visible chapters need
@@ -75,48 +74,39 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   function compensate() {
     const root = container.value;
     if (!root || stopped || destination || !elements.has(anchor)) return;
-    // Keep an explicit jump to the bottom pinned as the final pages load.
-    // A real scroll away from the end immediately releases it.
-    if (endScrollTop !== null && root.scrollTop === endScrollTop) {
-      root.scrollTop = root.scrollHeight;
-      endScrollTop = root.scrollTop;
-      anchorTop = documentTop(anchor);
-      return;
-    }
-    endScrollTop = null;
-    // A lazy image can move text without moving the article. Keep the
-    // destination at its saved viewport offset until the user scrolls.
-    if (passageAnchor) {
-      const { node, offset, scrollTop } = passageAnchor;
-      if (node.isConnected && root.scrollTop === scrollTop) {
-        const shift = top(node) - offset;
-        if (Math.abs(shift) > 0.5) root.scrollTop += shift;
-        passageAnchor.scrollTop = root.scrollTop;
-        anchorTop = documentTop(anchor);
-        return;
-      }
+    const movement = root.scrollTop - anchorScrollTop;
+    if (movement) {
       releasePassage();
+      pinnedToEnd = false;
     }
-    // A jump to the start supersedes the old chapter's resize delta. The
-    // ResizeObserver can run before the scroll frame selects chapter zero.
-    if (root.scrollTop === 0 && anchor > 0) {
-      anchor = 0;
-      anchorTop = documentTop(0);
-      return;
+    if (pinnedToEnd) {
+      root.scrollTop = root.scrollHeight;
+    } else {
+      // A lazy image can move the destination inside a stationary article.
+      if (passageAnchor && !passageAnchor.node.isConnected) releasePassage();
+      const shift = passageAnchor ? top(passageAnchor.node) - passageAnchor.offset
+        : top(elements.get(anchor)) - anchorTop + movement;
+      if (Math.abs(shift) <= 0.5) return;
+      if (movement) {
+        // Keep a scroll within this chapter relative to its moving text.
+        // A jump outside it or to a chapter boundary has its own destination.
+        const offset = movement - anchorTop;
+        if (offset < 0 || offset >= elements.get(anchor).getBoundingClientRect().height ||
+            atEnd(root) || Math.abs(top(elements.get(indexAt(1)))) <= 1) return;
+      }
+      root.scrollTop += shift;
     }
-    const next = documentTop(anchor);
-    const delta = next - anchorTop;
-    if (Math.abs(delta) < 0.5) return;
-    anchorTop = next;
-    root.scrollTop += delta;
+    rememberAnchor();
   }
 
-  const observer = new ResizeObserver(() => {
+  function resize() {
     if (!container.value || stopped) return;
     updateHeight();
     nextTick(compensate);
     scroll();
-  });
+  }
+
+  const observer = new ResizeObserver(resize);
 
   function setChapterRef(index, el) {
     const old = elements.get(index);
@@ -141,7 +131,10 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (stopped) return;
     if (windowIndices.has(index)) {
       mounted.set(index, chapter);
-      nextTick(scroll);
+      // A zoom or save can read the new layout before ResizeObserver runs.
+      // Settle an incoming neighbor above the reader as soon as Vue mounts it.
+      // Full-book rendering still batches its measurements in the observer.
+      nextTick(index < anchor && !destination && !props.fullBook ? resize : scroll);
     }
     if (destination?.index === index) finishJump(destination);
   }
@@ -186,18 +179,19 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       const root = container.value;
       if (stopped || !root || !elements.size || destination) return;
       compensate();
-      const first = indexAt(0);
+      // A fractional chapter top can round down to a whole scroll pixel.
+      const first = indexAt(1);
       const last = indexAt(root.clientHeight);
       if (first !== anchor) direction = first > anchor ? 1 : -1;
       anchor = first;
-      anchorTop = documentTop(first);
-      endScrollTop = atEnd(root) ? root.scrollTop : null;
+      rememberAnchor();
+      pinnedToEnd = atEnd(root);
       const key = [first, last, props.fullBook].join('/');
       if (previous !== key) refresh(first, last);
       previous = key;
       // A placeholder has no reliable within-chapter position.
       if (!mounted.has(first) || !mounted.has(last)) return;
-      const offset = root.scrollTop - anchorTop;
+      const offset = -anchorTop;
       const next = percentage(first, last);
       // A late image can enlarge the current chapter itself. Do not show
       // a backward step unless the reader actually moved back.
@@ -210,7 +204,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   function position() {
     if (!container.value || !elements.size) return;
-    const index = indexAt(0);
+    const index = indexAt(1);
     const el = elements.get(index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
     const blocks = shadow?.querySelectorAll(blockSelector) || [];
@@ -242,11 +236,10 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     let offset = top(el) + (target.saved?.chapterProgress || 0) * el.getBoundingClientRect().height;
     if (passage) offset = top(passage) - target.saved.blockOffset;
     if (node) offset = top(node);
-    anchorTop = documentTop(target.index);
     const root = container.value;
     if (target.saved?.scrollPercentage === 100) {
       root.scrollTop = root.scrollHeight;
-      endScrollTop = root.scrollTop;
+      pinnedToEnd = true;
     } else if (target.saved?.legacy) {
       // Legacy percentages exclude the visible viewport. With a virtual spine,
       // estimated heights can drift, so stay within the recorded chapter.
@@ -259,12 +252,13 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     } else {
       root.scrollTop += offset;
     }
+    rememberAnchor();
     const point = node || passage;
     if (point) {
       // The article's minimum height can mask changes to its contents.
       const host = shadow.host;
       passageAnchor = {
-        node: point, host, scrollTop: root.scrollTop,
+        node: point, host,
         offset: node ? 0 : target.saved.blockOffset,
       };
       observer.observe(host);
@@ -277,7 +271,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   function scrollToChapter(index, fragment = null, saved = null) {
     if (!elements.has(index)) return;
     releasePassage();
-    endScrollTop = null;
+    pinnedToEnd = false;
     lastReading = null;
     destination = { index, fragment, saved };
     anchor = index;
