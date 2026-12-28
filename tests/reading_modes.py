@@ -4,11 +4,28 @@ from playwright.sync_api import expect
 from theme_browser import run
 
 
+def check_character(page, offset):
+    # Inspect the actual character, independently of the saved offset.
+    assert page.locator('.chapter-content p').first.evaluate("""(p, offset) => {
+        const text = p.firstChild;
+        let index = 0;
+        while (offset > 0) if (text.data[index++] !== ' ') offset--;
+        while (text.data[index] === ' ') index++;
+        const r = document.createRange();
+        r.setStart(text, index);
+        r.setEnd(text, index + 1);
+        const a = r.getBoundingClientRect();
+        const b = document.querySelector('#book-content, .spread').getBoundingClientRect();
+        return a.left >= b.left && a.right <= b.right && a.bottom > b.top && a.top < b.bottom;
+    }""", offset)
+
+
 def exercise(browser, url, path):
     with ZipFile(path) as source:
         files = {name: source.read(name) for name in source.namelist()}
     words = ' '.join(f'word{i}' for i in range(3200))
-    files['a.xhtml'] = f'<html xmlns="http://www.w3.org/1999/xhtml"><body><p>{words}</p></body></html>'
+    body = f'<p>{words}</p><h1>{"LongHeading" * 8}</h1>'
+    files['a.xhtml'] = f'<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>'
     with ZipFile(path, 'w') as book:
         for name, data in files.items():
             book.writestr(name, data)
@@ -40,19 +57,7 @@ def exercise(browser, url, path):
         current = page.evaluate(saved)
         for field in ['chapterHref', 'contentOffset', 'scrollPercentage']:
             assert position[field] == current[field], (position, current)
-        # Inspect the actual character, independently of the saved offset.
-        assert page.locator('.chapter-content p').first.evaluate("""(p, offset) => {
-            const text = p.firstChild;
-            let index = 0;
-            while (offset > 0) if (text.data[index++] !== ' ') offset--;
-            while (text.data[index] === ' ') index++;
-            const r = document.createRange();
-            r.setStart(text, index);
-            r.setEnd(text, index + 1);
-            const a = r.getBoundingClientRect();
-            const b = document.querySelector('#book-content, .spread').getBoundingClientRect();
-            return a.left >= b.left && a.right <= b.right && a.bottom > b.top && a.top < b.bottom;
-        }""", position['contentOffset'])
+        check_character(page, position['contentOffset'])
 
     page.get_by_role('button', name='Switch to paged reading').click()
     verify('paged')
@@ -133,6 +138,67 @@ def exercise(browser, url, path):
     page.get_by_label('Close settings').click()
     page.get_by_role('button', name='Switch to continuous scrolling').click()
     root.locator('p').wait_for()
+    assert not errors, errors
+    page.close()
+    mobile_handoff(browser, url, path)
+
+
+def mobile_handoff(browser, url, path):
+    page = browser.new_page(viewport={'width': 360, 'height': 740}, has_touch=True,
+                            is_mobile=browser.browser_type.name == 'chromium',
+                            device_scale_factor=2, reduced_motion='reduce')
+    page.set_default_timeout(10000)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto(url)
+    page.locator('.hidden-input').set_input_files(path)
+    root = page.locator('#book-content')
+    root.locator('p').wait_for()
+    toggle = page.locator('.layout-toggle')
+    toggle.tap()
+    expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
+
+    def zoom(percent):
+        page.get_by_role('button', name='Reader settings', exact=True).tap()
+        page.get_by_role('tab', name='Typography').tap()
+        page.get_by_role('button', name=f'{percent}%', exact=True).tap()
+        page.get_by_label('Close settings').tap()
+
+    def check_width():
+        # Overflow is clipped by the wrapper, so scrollWidth alone misses it.
+        assert root.evaluate("""el => {
+            const left = el.getBoundingClientRect().left;
+            const body = el.querySelector('.chapter-content-host').shadowRoot;
+            const range = document.createRange();
+            return ['p', 'h1'].every(selector => {
+                range.selectNodeContents(body.querySelector(selector));
+                const rect = range.getBoundingClientRect();
+                return rect.left >= left - 1 && rect.right <= left + el.clientWidth + 1;
+            });
+        }""")
+
+    zoom(125)
+    page.get_by_role('button', name='Next page').tap()
+    expect(page.get_by_role('button', name='Previous page')).to_be_enabled()
+    saved = """() => Object.values(JSON.parse(localStorage.local_readerReadingPositions || '{}'))[0]"""
+    page.wait_for_function("() => (" + saved + ")()?.readingMode === 'paged' && (" + saved + ")().contentOffset > 0")
+    offset = page.evaluate(saved)['contentOffset']
+    toggle.tap()
+    page.wait_for_function("() => (" + saved + ")()?.readingMode === 'continuous'")
+    check_character(page, offset)
+    check_width()
+    root.evaluate('el => el.scrollTop += 1800')
+    page.wait_for_function('n => (' + saved + ')().contentOffset > n', arg=offset)
+    offset = page.evaluate(saved)['contentOffset']
+    zoom(150)
+    expect(page.locator('.content-wrapper')).to_have_css('transform', 'matrix(1.5, 0, 0, 1.5, 0, 0)')
+    check_character(page, offset)
+    check_width()
+    for width, height in [(812, 375), (320, 640)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        check_width()
+    zoom(100)
+    check_width()
     assert not errors, errors
     page.close()
 

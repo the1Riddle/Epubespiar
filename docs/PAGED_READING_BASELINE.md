@@ -59,9 +59,16 @@ changes, a live text range or media fraction locates the passage. Keep that
 logical location through reflow until the reader navigates. A cancelled drag
 does not publish a new location.
 
+Continuous mode limits the chapter width before applying zoom so that
+both edges stay within the scroll area. Long words can wrap on narrow
+screens. Changing the zoom midway through a paragraph keeps the first
+visible character in view as the lines wrap again.
+
 Run `python tests/reading_modes.py` after building. It exercises 100 mode
 switches, checks the actual character on screen, changes typography and
 viewport size, tests pointer and touch input, then closes and reopens a book.
+The phone test switches to scrolling at 125% zoom, checks the text bounds
+at 150% in portrait and landscape, and returns to 100% on a 320 px screen.
 
 ## Phases 3–5
 

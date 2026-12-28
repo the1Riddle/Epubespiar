@@ -219,7 +219,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     });
   }
 
-  function position(includeContent = true) {
+  function position(forReflow = false) {
     if (!container.value || !elements.size) return;
     if (restored && Math.abs(container.value.scrollTop - restored.top) <= 1) {
       return restored.location;
@@ -234,14 +234,18 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     const blocks = shadow.querySelectorAll(blockSelector);
     const block = Array.prototype.findIndex.call(blocks, node =>
       node.getBoundingClientRect().bottom > viewportTop);
+    const blockOffset = block >= 0 ? top(blocks[block]) : 0;
+    // After wrapping changes, a pixel offset deep inside a paragraph can
+    // point to a different line. Keep exact block jumps and the book end.
+    const insideBlock = forReflow && blockOffset < -1 && !atEnd(root);
+    const point = !forReflow || insideBlock ? captureLocation(content, viewportTop + root.clientTop) : {};
     return {
       version: 3,
       readingMode: 'continuous',
       layoutKey: layoutKey(),
-      ...(includeContent ? captureLocation(content, viewportTop + root.clientTop) : {}),
+      ...point,
       scrollPercentage: atEnd(container.value) ? 100 : Math.min(99, progress),
-      block,
-      blockOffset: block >= 0 ? top(blocks[block]) : 0,
+      ...(insideBlock && point.contentOffset != null ? { logical: true, block: -1 } : { block, blockOffset }),
       chapterHref: props.chapters[index].href,
       chapterIndex: index,
       chapterProgress: Math.max(0, -top(el) / Math.max(1, el.getBoundingClientRect().height)),
@@ -349,7 +353,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   watch(() => props.fullBook, scroll);
   watch(() => [props.zoomLevel, props.fontSize, props.fontFamily, props.fontWeight], async () => {
-    const saved = position(false);
+    const saved = position(true);
     if (!saved || destination) return;
     await nextTick();
     if (container.value) scrollToChapter(saved.chapterIndex, null, saved);
