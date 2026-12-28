@@ -15,6 +15,8 @@ export const readerDefaults = Object.freeze({
   fontWeight: "400",
   fontFamily: "default",
   showInlineControls: true,
+  pageTransition: "flip",
+  pageLayout: "auto",
 });
 
 export const readerLimits = Object.freeze({
@@ -46,6 +48,10 @@ export function normalizeReaderSettings(value = {}) {
     fontFamily: fontFamilies.some(([value]) => value === source.fontFamily)
       ? source.fontFamily
       : defaults.fontFamily,
+    pageTransition: ["none", "slide", "flip"].includes(source.pageTransition)
+      ? source.pageTransition : defaults.pageTransition,
+    pageLayout: ["auto", "single", "spread"].includes(source.pageLayout)
+      ? source.pageLayout : defaults.pageLayout,
     showInlineControls:
       typeof source.showInlineControls === "boolean"
         ? source.showInlineControls

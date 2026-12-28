@@ -119,7 +119,7 @@ export function useBookLoader({
       } catch {
         addNotification({ message: "Could not save the last opened time.", type: "error" });
       }
-      onOpened?.();
+      await onOpened?.(manager.value.position);
       addNotification({
         message: `Loaded: ${metadata.title} — ${metadata.creator}`,
         type: "success",

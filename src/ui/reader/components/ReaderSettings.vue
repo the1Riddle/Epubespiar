@@ -196,12 +196,20 @@
           >
             <section>
               <label class="switch-row">
-                <span><strong>Reading layout</strong><small>Paged layouts are a preview for this book session.</small></span>
+                <span><strong>Reading layout</strong><small>Saved for this book. Use Alt+P to switch modes.</small></span>
                 <select aria-label="Reading layout" :value="layout" @change="$emit('change-layout', $event.target.value)">
                   <option value="continuous">Continuous</option>
                   <option value="auto">Paged · Auto</option>
                   <option value="single">Single page</option>
                   <option value="spread">Two pages</option>
+                </select>
+              </label>
+              <label v-if="layout !== 'continuous'" class="switch-row">
+                <span><strong>Page transition</strong><small>Reduced motion turns off animation.</small></span>
+                <select aria-label="Page transition" v-model="pageTransition">
+                  <option value="flip">Flip</option>
+                  <option value="slide">Slide</option>
+                  <option value="none">None</option>
                 </select>
               </label>
               <label v-if="layout === 'continuous'" class="switch-row">
@@ -260,6 +268,7 @@ const fontFamily = defineModel('fontFamily', {
   type: String,
   default: 'default',
 });
+const pageTransition = defineModel('pageTransition', { type: String, default: 'flip' });
 const fullBook = defineModel('fullBook', { type: Boolean });
 const showInlineControls = defineModel('showInlineControls', {
   type: Boolean,

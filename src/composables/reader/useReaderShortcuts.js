@@ -3,6 +3,7 @@ import { onMounted, onUnmounted } from "vue";
 // Bindings describe keys, not UI components. Actions and availability belong to
 // the caller, so new panels or reader implementations don't change dispatch.
 export const readerShortcuts = [
+  { action: "toggleLayout", key: "p", alt: true, preserveSelection: true },
   { action: "openSettings", key: "F9", ctrl: true },
   { action: "openLibrary", key: "Home", ctrl: true },
   { action: "closeBook", key: "End", ctrl: true },

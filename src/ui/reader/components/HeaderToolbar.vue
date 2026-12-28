@@ -69,6 +69,16 @@
           class="hidden-input"
         >
         <div class="book-controls">
+          <button v-if="isBookLoaded" class="layout-toggle" @click="$emit('toggle-layout')"
+            :title="(paged ? 'Switch to continuous scrolling' : 'Switch to paged reading') + ' (Alt+P)'"
+            :aria-label="paged ? 'Switch to continuous scrolling' : 'Switch to paged reading'"
+            aria-keyshortcuts="Alt+P">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path v-if="paged" d="M5 5h9M5 10h9M5 15h9M5 20h9M19 4v16m-2-14 2-2 2 2m-4 12 2 2 2-2"/>
+              <path v-else d="M2 4h20v16H2zM12 4v16M5 8h4M5 12h4M15 8h4M15 12h4"/>
+            </svg>
+          </button>
           <!-- Bookshelf/Library button - always visible -->
           <button @click="$emit('toggle-bookshelf')" title="Open Bookshelf" aria-label="Open Bookshelf">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16">
@@ -126,6 +136,7 @@ import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue';
 
 export default {
   props: {
+    paged: Boolean,
     currentPage: { type: Number, default: 1 },
     totalPages: { type: Number, default: 0 },
     canDownload: { type: Boolean, default: false },
@@ -148,6 +159,7 @@ export default {
     'set-vertical-scroll', 'set-horizontal-scroll',
     'toggle-search',
     'toggle-fullscreen',
+    'toggle-layout',
     'toggle-settings',
     'download-epub'
   ],
@@ -471,7 +483,13 @@ export default {
   }
   
   /* Very small screens: Hide zoom and font controls */
-  @media (max-width: 360px) {
+  @media (max-width: 600px) {
+    .header-toolbar.show-chapter-title { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .middle-toolbar > select { display: none; }
+    .book-controls button { margin: 0; }
+  }
+
+  @media (max-width: 390px) {
     .middle-toolbar {
       display: none;
     }

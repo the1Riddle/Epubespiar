@@ -35,6 +35,7 @@ jobs:
         run: |
           python tests/reader_upgrade.py
           python tests/paged_reader.py
+          python tests/reading_modes.py
           python tests/theme_browser.py
           python tests/bookshelf_browser.py
       - name: Verify native chapter rendering in Firefox

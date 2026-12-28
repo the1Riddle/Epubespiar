@@ -11,6 +11,8 @@ These shortcuts work when the Epubespiar reader page has keyboard focus.
 | Ctrl + End | Close the current book and show the library | Book open |
 | Ctrl + Insert | Open the EPUB file picker | Including when a book is already open |
 | Ctrl + [ or Ctrl + ] | Toggle the table of contents open/closed, closing the library when opening | Book open |
+| Alt + P | Switch between continuous and paged reading | Book open, no active text selection |
+| Left / Right arrow | Scroll or turn backward / forward | Book open, focus outside form controls |
 | Alt + , | Decrease reader zoom by 10 percentage points | Book open, library closed |
 | Alt + . | Increase reader zoom by 10 percentage points | Book open, library closed |
 | Alt + / | Reset reader zoom to 100% | Book open, library closed |

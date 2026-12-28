@@ -7,6 +7,8 @@ export function useReadingPosition({
 }) {
   let persistTimer = null;
   const persistReadingPosition = () => {
+    clearTimeout(persistTimer);
+    persistTimer = null;
     if (!currentBookKey.value) return;
     const position = bookContent.value?.position?.();
     if (!position) return;

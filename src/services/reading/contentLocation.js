@@ -47,14 +47,20 @@ export function captureLocation(root, viewportTop) {
   return {};
 }
 
-export function resolveLocation(root, { contentOffset, mediaFraction = 0 }) {
+// Retain one live range until scrolling resumes. An illustration that
+// loads above it can move the text after the first layout pass.
+export function locationPoint(root, { contentOffset, mediaFraction = 0 }) {
   if (!Number.isSafeInteger(contentOffset) || contentOffset < 0) return;
   for (const { node, start, length } of contentRuns(root)) {
     if (contentOffset >= start + length) continue;
     if (node.nodeType === Node.ELEMENT_NODE) {
-      const rect = node.getBoundingClientRect();
-      if (rect.height) return rect.top + rect.height * Math.min(1, Math.max(0, mediaFraction));
-      return;
+      return {
+        node,
+        top() {
+          const rect = node.getBoundingClientRect();
+          return rect.top + rect.height * Math.min(1, Math.max(0, mediaFraction));
+        },
+      };
     }
     let remaining = contentOffset - start;
     for (let i = 0; i < node.length; i++) {
@@ -62,8 +68,9 @@ export function resolveLocation(root, { contentOffset, mediaFraction = 0 }) {
       const range = document.createRange();
       range.setStart(node, i);
       range.setEnd(node, i + 1);
-      const rect = range.getBoundingClientRect();
-      if (rect.height) return rect.top;
+      if (range.getBoundingClientRect().height) {
+        return { node, top: () => range.getBoundingClientRect().top };
+      }
       return;
     }
   }

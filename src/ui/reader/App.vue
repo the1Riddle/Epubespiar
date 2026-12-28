@@ -18,6 +18,8 @@
   >
     <header-toolbar
       ref="headerToolbar"
+      :paged="layout !== 'continuous'"
+      @toggle-layout="toggleLayout"
       :currentPage="currentPage"
       :totalPages="totalPages"
       :isBookLoaded="isBookLoaded"
@@ -74,7 +76,7 @@
 
       <component :is="renderer"
         :key="currentBookKey"
-        v-bind="layout === 'continuous' ? {} : { layout }"
+        v-bind="layout === 'continuous' ? {} : { layout, pageTransition }"
         ref="bookContent"
         :isLoading="false"
         :isBookLoaded="isBookLoaded"
@@ -91,7 +93,7 @@
     <reader-settings v-if="settingsOpen && isBookLoaded" @close="settingsOpen = false"
       v-model:fontSize="fontSize" v-model:zoomLevel="zoomLevel"
       v-model:fontWeight="fontWeight" v-model:fontFamily="fontFamily"
-      :layout="layout" @change-layout="changeLayout"
+      :layout="layout" @change-layout="changeLayout" v-model:pageTransition="pageTransition"
       v-model:fullBook="fullBook" v-model:showInlineControls="showInlineControls" />
   </div>
 </template>
@@ -143,16 +145,19 @@ export default {
       manager, resetReaderState
     } = readerState;
 
-    const pageLayout = ref('auto');
+    const { pageLayout: preferredLayout, pageTransition } = readerState;
+    const pageLayout = ref(preferredLayout.value);
     const layout = computed(() => mode.value === 'continuous' ? 'continuous' : pageLayout.value);
-    async function changeLayout(value) {
+    const toggleLayout = () => changeLayout(mode.value === 'paged' ? 'continuous' : pageLayout.value);
+    async function changeLayout(value, restoring = false) {
       const session = manager.value;
       if (!session) return;
-      session.position = bookContent.value?.position?.() ?? session.position;
+      if (!restoring) session.position = bookContent.value?.position?.() ?? session.position;
       try {
         if (value === 'continuous') await selectMode('continuous');
         else {
           pageLayout.value = value;
+          if (!restoring) preferredLayout.value = value;
           if (mode.value !== 'paged') await selectMode('paged');
         }
       } catch {
@@ -226,7 +231,11 @@ export default {
     };
     const loader = useBookLoader({
       onSaved: shelfChanged,
-      onOpened: () => {
+      onOpened: async saved => {
+        pageLayout.value = preferredLayout.value;
+        if (saved?.readingMode === 'paged' && ['auto', 'single', 'spread'].includes(saved.layout)) {
+          await changeLayout(saved.layout, true);
+        }
         bookshelfOpen.value = false;
         // Opening a saved book also changes lastOpened and the Recents order.
         shelfChanged();
@@ -378,6 +387,7 @@ export default {
         return [document, ...roots].some(root => root?.getSelection?.()?.toString().length > 0);
       },
       actions: {
+        toggleLayout: { enabled: canAdjustBook, run: toggleLayout },
         openSettings: {
           enabled: () => isBookLoaded.value && !bookshelfOpen.value,
           allowWhenTyping: () => settingsOpen.value,
@@ -419,13 +429,13 @@ export default {
     let touchStartY = 0;
 
     const handleTouchStart = (event) => {
-      if (settingsOpen.value) return;
+      if (settingsOpen.value || mode.value === 'paged') return;
       touchStartX = event.touches[0].clientX;
       touchStartY = event.touches[0].clientY;
     };
 
     const handleTouchEnd = (event) => {
-      if (settingsOpen.value) return;
+      if (settingsOpen.value || mode.value === 'paged') return;
       const deltaX = event.changedTouches[0].clientX - touchStartX;
       const deltaY = event.changedTouches[0].clientY - touchStartY;
       if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
@@ -436,6 +446,7 @@ export default {
 
     const stopObservingDownloads = observeOnlineBookDownloads((globalThis.browser ?? globalThis.chrome)?.downloads);
     onMounted(() => {
+      window.addEventListener('pagehide', readingPosition.persistReadingPosition);
       document.addEventListener('keyup', handleKeyUp);
       window.addEventListener('touchstart', handleTouchStart, { passive: true });
       window.addEventListener('touchend', handleTouchEnd, { passive: true });
@@ -447,6 +458,7 @@ export default {
     onUnmounted(() => {
       stopObservingDownloads();
       shelfChannel?.close();
+      window.removeEventListener('pagehide', readingPosition.persistReadingPosition);
       document.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchend', handleTouchEnd);
@@ -456,7 +468,7 @@ export default {
     });
 
     return {
-      renderer, layout, changeLayout, headerToolbar,
+      renderer, layout, changeLayout, toggleLayout, pageTransition, headerToolbar,
       bookshelfOpen, shelfBooks, toggleBookshelf, toggleSettings, openShelfBook, onBookDeleted,
       sidebarOpen, currentPage, totalPages,
       settingsOpen, fontWeight, fontFamily, showInlineControls, currentChapterTitle,

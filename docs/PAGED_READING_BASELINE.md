@@ -1,10 +1,13 @@
 # Continuous reading baseline for paged mode
 
-Continuous scrolling remains the default when opening a book. To try the
-preview, open **Settings → Behavior → Reading layout**. Use the arrows below
-the page, the left and right arrow keys or a horizontal swipe to turn pages.
-The footer counts pages within each chapter. The toolbar shows whole-book
-progress. Changing the layout lasts for the current session with that book.
+New books open in continuous scrolling. Use the toolbar layout button or
+**Alt+P** to switch at the current passage. Flanreader remembers the last
+mode and paged layout for each book in its existing reading position.
+Older positions without a layout open in continuous mode.
+
+Open **Settings → Behavior → Reading layout** to choose a layout. In paged
+mode the footer counts pages within each chapter. The toolbar shows progress
+through the book. Click the facing page to make it the anchor for reflow.
 
 | Reading layout | Behavior |
 | --- | --- |
@@ -12,6 +15,32 @@ progress. Changing the layout lasts for the current session with that book.
 | Paged · Auto | Two pages at 900 CSS pixels of available reader width, one below that |
 | Single page | One page at any width |
 | Two pages | Two pages from 640 CSS pixels, one on narrower screens |
+
+## Using page turns
+
+Use the left and right arrow keys, footer buttons, a horizontal swipe or a tap
+at either outside edge. Start a mouse drag near the outer edge, then pull
+inward. Grabbing near a corner gives a diagonal fold. Drag back to the edge
+before releasing to cancel. Links, form controls, code blocks and tables
+retain their own interactions. Start mouse text selection in the center.
+
+In **Settings → Behavior → Page transition**, choose Flip, Slide or None.
+The system reduced-motion setting takes priority. The paged bundle contains
+all turn styles and gesture handlers. On browsers with view transitions the
+animation captures the visible spread. The fallback animates the incoming
+spread. Neither path needs a second chapter tree.
+
+## Passage handoff
+
+Mode changes carry a chapter href, content offset and progress. An unchanged
+continuous layout can reuse a block and pixel offset. If typography or width
+changes, a live text range or media fraction locates the passage. Keep that
+logical location through reflow until the reader navigates. A cancelled drag
+does not publish a new location.
+
+Run `python tests/reading_modes.py` after building. It exercises 100 mode
+switches, checks the actual character on screen, changes typography and
+viewport size, tests pointer and touch input, then closes and reopens a book.
 
 ## Phases 3–5
 

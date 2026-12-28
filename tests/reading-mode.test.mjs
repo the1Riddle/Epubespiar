@@ -39,3 +39,14 @@ test('late renderer imports cannot override the current book or mode', async () 
   key.value = null;
   assert.equal(controller.renderer.value, continuous);
 });
+
+import { normalizeReaderSettings } from '../src/composables/reader/useReaderSettings.js';
+
+test('page settings ignore unsupported values and retain explicit no-animation choices', () => {
+  const old = normalizeReaderSettings({ pageLayout: 'book', pageTransition: 'bounce' });
+  assert.equal(old.pageLayout, 'auto');
+  assert.equal(old.pageTransition, 'flip');
+  const selected = normalizeReaderSettings({ pageLayout: 'single', pageTransition: 'none' });
+  assert.equal(selected.pageLayout, 'single');
+  assert.equal(selected.pageTransition, 'none');
+});

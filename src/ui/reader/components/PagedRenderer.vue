@@ -1,7 +1,7 @@
 <template>
   <div class="paged-viewport">
     <div class="page-area" ref="viewport" @click="followLink">
-      <div class="spread" :style="spreadStyle" :data-stride="stride">
+      <div ref="surface" class="spread" :style="spreadStyle" :data-stride="stride">
         <article v-for="[index, chapter] in mounted" :key="index"
           :data-chapter-index="index" :data-page="firstPage(index)"
           :style="clip(index)" :ref="el => setArticle(index, el)">
@@ -31,15 +31,19 @@ import ChapterContent from './ChapterContent.vue';
 import { getHighlightedChapterContent } from '../../../services/reading/highlight.js';
 import { measureChapter, prepareArtwork } from '../../../services/pagination/paginator.js';
 import { pageWindow, turnTarget } from '../../../services/pagination/pageWindow.js';
+import { createPageTurn } from '../../../services/pagination/pageTurn.js';
+import '../../../services/pagination/turn.css';
 import pageCss from '../../../services/pagination/pages.css?inline';
 
 defineOptions({ inheritAttrs: false });
 const props = defineProps({
-  chapters: Array, manager: Object, layout: String,
+  chapters: Array, manager: Object, layout: String, pageTransition: String,
   fontSize: Number, fontWeight: String, fontFamily: String, zoomLevel: Number,
 });
 const emit = defineEmits(['content-scroll', 'navigate-internal']);
 const viewport = ref(null);
+const surface = ref(null);
+let turns, finishTurn;
 const width = ref(0), height = ref(0);
 const stride = computed(() => props.layout === 'single' ? 1 :
   width.value >= (props.layout === 'spread' ? 640 : 900) ? 2 : 1);
@@ -132,6 +136,9 @@ function measure(index) {
 }
 
 function schedule() {
+  // View transitions can suspend animation frames until the DOM update
+  // resolves. Vue's tick still runs and gives us the newly mounted chapter.
+  if (finishTurn && !stopped) return nextTick(render);
   if (!stopped && !frame) frame = requestAnimationFrame(render);
 }
 
@@ -150,20 +157,42 @@ function render() {
   const { index, page, count } = result.leaves[0];
   const entry = props.chapters[index];
   const fraction = page / count;
-  const weight = entry.start + (entry.end - entry.start) * fraction;
-  const total = props.chapters.at(-1).end;
   leaves.value = result.leaves;
-  const progress = !next.value && previous.value ? 100 :
-    Math.max(1, Math.min(99, Math.round(100 * weight / total)));
+  const incoming = pending.location;
+  const progress = incoming?.scrollPercentage ?? pageProgress(result.leaves, pending.direction);
   saved = {
-    version: 3, readingMode: 'paged', chapterHref: entry.href, chapterIndex: index,
+    version: 3, readingMode: 'paged', layout: props.layout, chapterHref: entry.href, chapterIndex: index,
+    layoutKey: incoming?.layoutKey, block: incoming?.block, blockOffset: incoming?.blockOffset,
+    mediaFraction: incoming?.mediaFraction,
     contentOffset: pending.location?.contentOffset ?? read(index).offset(page),
-    chapterProgress: fraction, scrollPercentage: progress,
+    chapterProgress: incoming?.chapterProgress ?? fraction, scrollPercentage: progress,
   };
   pending = null;
+  if (finishTurn) {
+    nextTick(finishTurn);
+    finishTurn = null;
+  }
   busy.value = false;
   request(result.leaves.map(l => l.index));
   emit('content-scroll', { chapterIndex: index, progress });
+}
+
+// Exclude the visible leaves, as the virtual scroller excludes its viewport.
+// A different line wrap must not send progress backwards on a forward turn.
+function pageProgress(window, direction) {
+  const edge = (leaf, end) => {
+    const { start, end: limit } = props.chapters[leaf.index];
+    return start + (limit - start) * (leaf.page + end) / leaf.count;
+  };
+  const before = edge(window[0], 0);
+  const after = props.chapters.at(-1).end - edge(window.at(-1), 1);
+  if (!before) return 1;
+  if (!after) return 100;
+  const value = Math.max(1, Math.min(99, Math.round(100 * before / (before + after))));
+  const prior = saved?.scrollPercentage ?? value;
+  if (direction === 1) return Math.max(value, prior);
+  if (direction === -1) return Math.min(value, prior);
+  return value;
 }
 
 function go(target) {
@@ -174,11 +203,24 @@ function go(target) {
   schedule();
 }
 
+function target(direction) {
+  return direction < 0 ? previous.value : next.value;
+}
+
+function commit(direction) {
+  if (stopped || busy.value || !target(direction)) return Promise.resolve();
+  return new Promise(resolve => {
+    finishTurn = resolve;
+    go({ ...target(direction), direction });
+  });
+}
+
 function turn(direction) {
-  if (!busy.value) go(direction < 0 ? previous.value : next.value);
+  turns?.turn(direction);
 }
 
 function scrollToChapter(index, fragment) {
+  turns?.cancel();
   go({ index, location: { fragment } });
 }
 
@@ -204,14 +246,34 @@ function reflow() {
 function followLink(event) {
   const link = event.composedPath().find(node => node.localName === 'a');
   const href = link?.getAttribute('href');
-  if (!href || /^(https?:|mailto:)/i.test(href)) return;
+  if (!href) {
+    // A click in the facing page marks it for a later layout change without
+    // shifting the current spread or intercepting selection and links.
+    if (busy.value || leaves.value.length !== 2 || window.getSelection()?.toString()) return;
+    const x = event.clientX - surface.value.getBoundingClientRect().left;
+    const leaf = leaves.value[Math.floor(x / pitch.value)];
+    if (!leaf) return;
+    const { index, page, count } = leaf;
+    saved = {
+      version: 3, readingMode: 'paged', layout: props.layout,
+      chapterIndex: index, chapterHref: props.chapters[index].href,
+      contentOffset: measure(index).offset(page), chapterProgress: page / count,
+      scrollPercentage: saved.scrollPercentage,
+    };
+    emit('content-scroll', { chapterIndex: index, progress: saved.scrollPercentage });
+    return;
+  }
+  if (/^(https?:|mailto:)/i.test(href)) return;
   event.preventDefault();
   emit('navigate-internal', { href, chapterIndex: Number(event.target.closest('article').dataset.chapterIndex) });
 }
 
 let observer;
 onMounted(() => {
+  turns = createPageTurn(surface.value, () => props.pageTransition,
+    direction => !busy.value && !!target(direction), commit);
   observer = new ResizeObserver(([{ contentRect }]) => {
+    turns.cancel();
     width.value = Math.floor(contentRect.width);
     height.value = Math.floor(contentRect.height);
     reflow();
@@ -219,9 +281,16 @@ onMounted(() => {
   observer.observe(viewport.value);
   document.fonts?.addEventListener('loadingdone', reflow);
 });
-watch(() => [props.layout, props.fontSize, props.fontWeight, props.fontFamily, props.zoomLevel], reflow, { flush: 'post' });
+watch(() => props.pageTransition, () => turns?.cancel());
+watch(() => [props.layout, props.fontSize, props.fontWeight, props.fontFamily, props.zoomLevel], () => {
+  turns?.cancel();
+  reflow();
+}, { flush: 'post' });
 onBeforeUnmount(() => {
   stopped = true;
+  turns?.dispose();
+  finishTurn?.();
+  finishTurn = null;
   cancelAnimationFrame(frame);
   observer?.disconnect();
   document.fonts?.removeEventListener('loadingdone', reflow);
