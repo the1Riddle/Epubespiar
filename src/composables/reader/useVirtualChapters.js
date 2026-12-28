@@ -1,8 +1,9 @@
 import { nextTick, onBeforeUnmount, shallowReactive, watch } from "vue";
+import { captureLine, restoreLine } from "./textPosition.js";
 
 // Keep the article boxes in normal flow. Only their expensive shadow trees
 // come and go. Box heights are CSS pixels, scroll coordinates are scaled.
-export function useVirtualChapters(props, container, elements, updateHeight, report) {
+export function useVirtualChapters(props, container, elements, updateHeight, report, viewportWidth) {
   const blockSelector = "p, li, h1, h2, h3, pre, figure";
   const mounted = shallowReactive(new Map());
   const heights = new Map();
@@ -84,7 +85,8 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     } else {
       // A lazy image can move the destination inside a stationary article.
       if (passageAnchor && !passageAnchor.node.isConnected) releasePassage();
-      const shift = passageAnchor ? top(passageAnchor.node) - passageAnchor.offset
+      const shift = passageAnchor
+        ? top(passageAnchor.range || passageAnchor.node) - passageAnchor.offset
         : top(elements.get(anchor)) - anchorTop + movement;
       if (Math.abs(shift) <= 0.5) return;
       if (movement) {
@@ -203,18 +205,34 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   }
 
   function position() {
-    if (!container.value || !elements.size) return;
+    const root = container.value;
+    if (!root || !elements.size) return;
+    // Rotation can shorten the viewport before the new width is applied.
+    const unchanged = root.scrollTop === anchorScrollTop;
+    const end = atEnd(root) || (pinnedToEnd && unchanged);
     const index = indexAt(1);
     const el = elements.get(index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
     const blocks = shadow?.querySelectorAll(blockSelector) || [];
+    const viewportTop = root.getBoundingClientRect().top + root.clientTop;
     const block = Array.prototype.findIndex.call(blocks, node =>
-      node.getBoundingClientRect().bottom > container.value.getBoundingClientRect().top);
+      node.getBoundingClientRect().bottom > viewportTop);
+    const passage = blocks[block];
+    const blockOffset = passage ? top(passage) : 0;
+    // Keep the original character across successive reflows. The new line
+    // may start a few words earlier, which would otherwise accumulate drift.
+    let line;
+    if (unchanged && passageAnchor?.range && passageAnchor.node === passage) {
+      line = { textOffset: passageAnchor.textOffset, lineOffset: passageAnchor.offset };
+    } else if (blockOffset < -1 && !end) {
+      line = captureLine(passage, viewportTop, root.clientHeight);
+    }
     return {
       version: 2,
-      scrollPercentage: atEnd(container.value) ? 100 : Math.min(99, progress),
+      scrollPercentage: end ? 100 : Math.min(99, progress),
       block,
-      blockOffset: block >= 0 ? top(blocks[block]) : 0,
+      blockOffset,
+      ...line,
       chapterHref: props.chapters[index].href,
       chapterIndex: index,
       chapterProgress: Math.max(0, -top(el) / Math.max(1, el.getBoundingClientRect().height)),
@@ -233,9 +251,11 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     const passage = block >= 0 && shadow?.querySelectorAll(blockSelector)[block];
     const node = target.fragment && (shadow?.getElementById(target.fragment) ||
       shadow?.querySelector('[name="' + CSS.escape(target.fragment) + '"]'));
-    let offset = top(el) + (target.saved?.chapterProgress || 0) * el.getBoundingClientRect().height;
-    if (passage) offset = top(passage) - target.saved.blockOffset;
-    if (node) offset = top(node);
+    const point = node || passage;
+    const range = !node && passage && restoreLine(passage, target.saved);
+    const pointOffset = node ? 0 : range ? target.saved.lineOffset : target.saved?.blockOffset;
+    const offset = point ? top(range || point) - pointOffset
+      : top(el) + (target.saved?.chapterProgress || 0) * el.getBoundingClientRect().height;
     const root = container.value;
     if (target.saved?.scrollPercentage === 100) {
       root.scrollTop = root.scrollHeight;
@@ -253,13 +273,11 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       root.scrollTop += offset;
     }
     rememberAnchor();
-    const point = node || passage;
     if (point) {
       // The article's minimum height can mask changes to its contents.
       const host = shadow.host;
       passageAnchor = {
-        node: point, host,
-        offset: node ? 0 : target.saved.blockOffset,
+        node: point, host, range, offset: pointOffset, textOffset: target.saved?.textOffset,
       };
       observer.observe(host);
     }
@@ -301,11 +319,15 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   }, { flush: 'post' });
 
   watch(() => props.fullBook, scroll);
-  watch(() => [props.zoomLevel, props.fontSize, props.fontFamily, props.fontWeight], async () => {
+  watch([
+    viewportWidth, () => props.zoomLevel, () => props.fontSize,
+    () => props.fontFamily, () => props.fontWeight,
+  ], async (_, [oldWidth]) => {
+    if (!oldWidth || destination || !container.value?.scrollTop) return;
     const saved = position();
-    if (!saved || destination) return;
+    if (!saved) return;
     await nextTick();
-    if (container.value) scrollToChapter(saved.chapterIndex, null, saved);
+    if (container.value && !destination) scrollToChapter(saved.chapterIndex, null, saved);
   });
 
   onBeforeUnmount(() => {

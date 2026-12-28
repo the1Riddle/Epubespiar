@@ -24,7 +24,10 @@
       @scroll.passive="handleScroll"
       @click="handleContentClick"
     >
-      <div class="zoom-space" :style="{ height: `${scaledContentHeight}px` }">
+      <div class="zoom-space" :class="{ compact }" :style="{
+        width: viewportWidth ? `${viewportWidth}px` : '100%',
+        height: `${scaledContentHeight}px`,
+      }">
         <div ref="contentWrapper" class="content-wrapper" :style="{
           transform: `scale(${zoomLevel})`,
           '--reader-zoom': zoomLevel,
@@ -89,13 +92,20 @@ export default {
     const contentWrapper = ref(null);
     const scaledContentHeight = ref(0);
     const viewportHeight = ref(0);
-    const viewportObserver = new ResizeObserver(() => {
+    // Apply width and padding together so the reader can locate the visible
+    // text in the old layout before Vue rewraps it for the new viewport.
+    const viewportWidth = ref(0);
+    const compact = ref(false);
+    const updateViewport = () => {
+      viewportWidth.value = bookContent.value?.clientWidth || 0;
       viewportHeight.value = bookContent.value?.clientHeight || 0;
-    });
+      compact.value = window.matchMedia('(max-width: 767px)').matches;
+    };
+    const viewportObserver = new ResizeObserver(updateViewport);
     watch(bookContent, element => {
       viewportObserver.disconnect();
       if (element) viewportObserver.observe(element);
-      viewportHeight.value = element?.clientHeight || 0;
+      updateViewport();
     }, { flush: 'post' });
     const updateContentHeight = () => {
       scaledContentHeight.value = (contentWrapper.value?.offsetHeight || 0) * props.zoomLevel;
@@ -119,7 +129,7 @@ export default {
     const report = (chapterIndex, progress) => emit('content-scroll', { progress, chapterIndex });
 
     const { mounted, placeholder, setChapterRef, scrollToChapter, position, handleScroll } =
-      useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report);
+      useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report, viewportWidth);
 
     const escapeHtml = (value) => value
       .replace(/&/g, '&amp;')
@@ -212,7 +222,7 @@ export default {
 
     return {
       rendererContainer,
-      contentWrapper, scaledContentHeight, viewportHeight,
+      contentWrapper, scaledContentHeight, viewportHeight, viewportWidth, compact,
       bookContent,
       setChapterRef,
       mounted, placeholder,
@@ -304,7 +314,6 @@ export default {
 
 .zoom-space {
   position: relative;
-  width: 100%;
   overflow: clip;
 }
 
@@ -386,11 +395,11 @@ export default {
   letter-spacing: 5px;
 }
 
-@media (max-width: 767px) {
-  .chapter-section {
-    padding: 16px min(14px, 14px / var(--reader-zoom)) 40px;
-  }
+.compact .chapter-section {
+  padding: 16px min(14px, 14px / var(--reader-zoom)) 40px;
+}
 
+@media (max-width: 767px) {
   .chapter-header h2 {
     font-size: 20px;
   }
@@ -399,6 +408,7 @@ export default {
   .epub-renderer, #book-content, .zoom-space {
     display: block;
     height: auto !important;
+    width: 100% !important;
     overflow: visible;
   }
 
@@ -410,7 +420,7 @@ export default {
     padding: 0;
   }
 
-  .chapter-section {
+  .chapter-section, .compact .chapter-section {
     min-height: 0;
     padding: 0;
   }

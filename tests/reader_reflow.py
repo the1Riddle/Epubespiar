@@ -92,26 +92,88 @@ class ReaderReflow(unittest.TestCase):
                 self.assertLessEqual(abs(offset), 2)
                 expect(chapter.locator('h1')).to_be_in_viewport()
 
-    def test_zoom_keeps_mobile_text_visible(self):
+    def open_mobile_book(self, words):
         make_book(self.path)
         with ZipFile(self.path) as source:
             files = {name: source.read(name) for name in source.namelist()}
-        words = "There is a passage to read on this page of our book. " * 30
         files["a.xhtml"] = ('<html xmlns="http://www.w3.org/1999/xhtml">'
                             f'<body><p>{words}</p></body></html>')
         with ZipFile(self.path, "w") as book:
             for name, data in files.items():
                 book.writestr(name, data)
 
-        page = self.open_book(viewport={"width": 360, "height": 740}, has_touch=True,
+        return self.open_book(viewport={"width": 360, "height": 740}, has_touch=True,
                               is_mobile=not self.firefox, device_scale_factor=2)
+
+    def set_zoom(self, page, zoom):
+        page.get_by_role("button", name="Reader settings", exact=True).tap()
+        page.get_by_role("tab", name="Typography").tap()
+        page.get_by_role("button", name=f"{zoom}%", exact=True).tap()
+        page.get_by_label("Close settings").tap()
+
+    def test_word_survives_zoom_rotation_and_reopen(self):
+        words = " ".join(f"word{i:04d}" for i in range(1600))
+        page = self.open_mobile_book(f'<em>Inline prefix</em> <span id="prose">{words}</span>')
+        root = page.locator('#book-content')
+        prose = page.locator('#prose')
+        root.evaluate('el => el.scrollTop = 4400')
+        # Measure the first complete word on screen independently of the bookmark.
+        word, initial = prose.evaluate("""span => {
+            const top = document.querySelector('#book-content').getBoundingClientRect().top;
+            const range = new Range();
+            for (let i = 0; i < span.firstChild.length; i += 9) {
+                range.setStart(span.firstChild, i);
+                range.setEnd(span.firstChild, i + 8);
+                const y = range.getBoundingClientRect().top - top;
+                if (y >= -1) return [i, y];
+            }
+        }""")
+        self.assertGreater(word, 0)
+        self.assertLess(initial, 35)
+
+        def check_word():
+            offset = prose.evaluate("""async (span, i) => {
+                for (let j = 0; j < 4; j++) await new Promise(requestAnimationFrame);
+                const range = new Range();
+                range.setStart(span.firstChild, i);
+                range.setEnd(span.firstChild, i + 8);
+                return range.getBoundingClientRect().top -
+                    document.querySelector('#book-content').getBoundingClientRect().top;
+            }""", word)
+            self.assertAlmostEqual(offset, initial, delta=2)
+
+        for zoom in (125, 150, 100):
+            self.set_zoom(page, zoom)
+            check_word()
+        page.set_viewport_size({"width": 812, "height": 375})
+        check_word()
+        page.keyboard.press('Control+End')
+        root.wait_for(state='detached')
+        page.set_viewport_size({"width": 360, "height": 740})
+        page.locator('.book-info').first.click()
+        check_word()
+        self.assertAlmostEqual(root.evaluate('el => el.scrollTop'), 4400, delta=2)
+
+    def test_rotation_preserves_end_of_book(self):
+        page = self.open_mobile_book("The last paragraph of the book. " * 300)
+        root = page.locator('#book-content')
+        root.evaluate('el => el.scrollTop = el.scrollHeight')
+        expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
+        for width, height in ((812, 375), (360, 740)):
+            page.set_viewport_size({"width": width, "height": height})
+            gap = root.evaluate("""async el => {
+                for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+                return el.scrollHeight - el.scrollTop - el.clientHeight;
+            }""")
+            self.assertLessEqual(abs(gap), 1)
+            expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
+
+    def test_zoom_keeps_mobile_text_visible(self):
+        page = self.open_mobile_book("There is a passage to read on this page of our book. " * 30)
         paragraph = page.locator("#chapter-0 p")
         for zoom in (100, 125, 150):
             if zoom != 100:
-                page.get_by_role("button", name="Reader settings", exact=True).tap()
-                page.get_by_role("tab", name="Typography").tap()
-                page.get_by_role("button", name=f"{zoom}%", exact=True).tap()
-                page.get_by_label("Close settings").tap()
+                self.set_zoom(page, zoom)
             for width in (360, 320, 430):
                 with self.subTest(width=width, zoom=zoom):
                     page.set_viewport_size({"width": width, "height": 740})
