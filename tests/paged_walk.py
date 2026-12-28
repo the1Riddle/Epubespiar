@@ -3,11 +3,12 @@ import os
 from pathlib import Path
 from zipfile import ZipFile
 
+from playwright.sync_api import expect
 from browser_smoke import fixture_png
 from theme_browser import run
 
 
-def illustrated_book(path):
+def illustrated_book(path, chapters=9):
     """Force a fresh layout on re-entry, with images well beyond the first view."""
     with ZipFile(path, 'w') as z:
         z.writestr('mimetype', 'application/epub+zip')
@@ -15,7 +16,7 @@ def illustrated_book(path):
         z.writestr('chart.png', fixture_png())
         items = ['<item id="chart" href="chart.png" media-type="image/png"/>']
         spine = []
-        for i in range(9):
+        for i in range(chapters):
             items.append(f'<item id="c{i}" href="{i}.xhtml" media-type="application/xhtml+xml"/>')
             spine.append(f'<itemref idref="c{i}"/>')
             body = f'<h1>Section {i}</h1>'
@@ -50,7 +51,7 @@ WALK = """async checkPassage => {
             while (true) {
                 await frame();
                 if (performance.now() > deadline) throw Error('Stalled on turn ' + step);
-                if (buttons[0].disabled && buttons[1].disabled) continue;
+                if (step && buttons[0].disabled && buttons[1].disabled) continue;
                 leaves = [...spread.querySelectorAll('.leaf:not([inert]) article')];
                 let waiting = false;
                 for (const leaf of leaves) {
@@ -68,7 +69,8 @@ WALK = """async checkPassage => {
             }
             if (!leaves.length || spread.querySelectorAll('.chapter-content-host').length > stride)
                 throw Error('Unexpected mounted chapter count at turn ' + step);
-            const pct = parseInt(document.querySelector('.page-indicator').textContent);
+            const pct = document.querySelector('.header-toolbar progress').value;
+            if ((pct === 100) !== buttons[1].disabled) throw Error('Incorrect completion at turn ' + step);
             if (direction ? pct < progress : pct > progress) throw Error('Progress reversed at turn ' + step);
             progress = pct;
             const row = [];
@@ -90,11 +92,39 @@ WALK = """async checkPassage => {
         }
         if (checkPassage && passageVisits !== 1)
             throw Error('Last passage appeared ' + passageVisits + ' times, direction ' + direction);
-        if (progress !== (direction ? 100 : 1)) throw Error('Wrong boundary progress ' + progress);
+        const boundary = direction || buttons[1].disabled ? 100 : 1;
+        if (progress !== boundary) throw Error('Wrong boundary progress ' + progress);
         result.push(pages);
     }
     return result;
 }"""
+
+
+def check_final_spread(browser, url, fixture):
+    # The same chapter can be at the end on a wide screen and in the
+    # middle on a phone. A one-page book has no enabled navigation buttons.
+    for chapters in (3, 1):
+        illustrated_book(fixture, chapters)
+        page = browser.new_page(viewport={'width': 375, 'height': 740}, reduced_motion='reduce')
+        page.set_default_timeout(8000)
+        page.goto(url)
+        page.locator('.hidden-input').set_input_files(fixture)
+        page.locator('#chapter-0 h1').wait_for()
+        page.locator('.layout-toggle').click()
+        bar = page.get_by_role('progressbar', name='Book progress')
+        forward = page.get_by_role('button', name='Next page')
+        expect(bar).to_be_visible()
+        if chapters == 3:
+            forward.click()
+            expect(bar).to_have_js_property('value', 50)
+            page.set_viewport_size({'width': 1100, 'height': 740})
+        expect(bar).to_have_js_property('value', 100)
+        expect(forward).to_be_disabled()
+        if chapters == 3:
+            page.set_viewport_size({'width': 375, 'height': 740})
+            expect(bar).to_have_js_property('value', 50)
+            expect(forward).to_be_enabled()
+        page.close()
 
 
 def exercise(browser, url, fixture):
@@ -110,7 +140,7 @@ def exercise(browser, url, fixture):
         page.locator('.hidden-input').set_input_files(book)
         page.locator('#chapter-0 .chapter-content-host').wait_for()
         page.keyboard.press('Alt+p')
-        page.locator('.paged-viewport nav button:enabled').first.wait_for()
+        page.wait_for_function("document.querySelector('.paged-viewport nav span')?.textContent.startsWith('Ch.')")
         forward, backward = page.evaluate(WALK, not supplied)
         assert forward[0] == [0, 0]
         for (i, n), pair in zip(forward, forward[1:]):
@@ -124,6 +154,8 @@ def exercise(browser, url, fixture):
         print(browser.browser_type.name, width, forward[-1][0] + 1, 'chapters,',
               len(forward), 'pages each way')
         page.close()
+    if not supplied:
+        check_final_spread(browser, url, fixture)
 
 
 if __name__ == '__main__':

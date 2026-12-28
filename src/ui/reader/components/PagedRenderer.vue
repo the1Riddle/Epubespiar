@@ -208,7 +208,7 @@ function render() {
   const entry = props.chapters[index];
   const fraction = page / count;
   leaves.value = result.leaves;
-  const progress = incoming?.scrollPercentage ?? pageProgress(result.leaves, pending.direction);
+  const progress = pageProgress(result.leaves, pending.direction, incoming?.scrollPercentage);
   saved = {
     version: 3, readingMode: 'paged', layout: props.layout, chapterHref: entry.href, chapterIndex: index,
     layoutKey: incoming?.layoutKey, block: incoming?.block, blockOffset: incoming?.blockOffset,
@@ -224,16 +224,20 @@ function render() {
 
 // Exclude the visible leaves, as the virtual scroller excludes its viewport.
 // A different line wrap must not send progress backwards on a forward turn.
-function pageProgress(window, direction) {
+function pageProgress(window, direction, restored) {
   const edge = (leaf, end) => {
     const { start, end: limit } = props.chapters[leaf.index];
     return start + (limit - start) * (leaf.page + end) / leaf.count;
   };
   const before = edge(window[0], 0);
   const after = props.chapters.at(-1).end - edge(window.at(-1), 1);
-  if (!before) return 1;
+  // A resize can reveal the last page or move it off the current spread.
+  // Only a spread containing the end of the book can be complete.
   if (!after) return 100;
-  const value = Math.max(1, Math.min(99, Math.round(100 * before / (before + after))));
+  if (!before) return 1;
+  if (restored > 0 && restored < 100) return restored;
+  // Keep sub-percent turns visible in long books. Reserve 100 for the end.
+  const value = 1 + 98 * before / (before + after);
   const prior = saved?.scrollPercentage ?? value;
   if (direction === 1) return Math.max(value, prior);
   if (direction === -1) return Math.min(value, prior);

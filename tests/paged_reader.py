@@ -52,6 +52,10 @@ def exercise(browser, url, path):
     back = nav.get_by_role('button', name='Previous page')
     expect(back).to_be_disabled()
     expect(nav).to_contain_text('Ch. 2')
+    bar = page.get_by_role('progressbar', name='Book progress')
+    expect(bar).to_be_visible()
+    expect(bar).to_have_js_property('value', 1)
+    expect(page.locator('.page-indicator')).to_have_count(0)
     # Hold a real pointer halfway through a cross-chapter turn. Check pixels
     # on both sides, since the label alone used to pass with a blank wedge.
     box = spread.bounding_box()
@@ -66,6 +70,7 @@ def exercise(browser, url, path):
     reverse, under = spread.locator('.reverse'), spread.locator('.under')
     expect(reverse.locator('h1')).to_have_text('Section 2')
     expect(under.locator('h1')).to_have_text('Section 3')
+    expect(bar).to_have_js_property('value', 1)
     assert page.screenshot(clip=stationary) == start
     assert spread.screenshot() != original
     assert reverse.evaluate("""el => {
@@ -79,6 +84,7 @@ def exercise(browser, url, path):
     page.mouse.move(x - 8, y)
     page.mouse.up()
     expect(forward).to_be_enabled()
+    expect(bar).to_have_js_property('value', 1)
     assert spread.screenshot() == original
     assert spread.locator('.chapter-content-host').count() == 2
     assert page.evaluate('live.size') <= 4
@@ -93,6 +99,7 @@ def exercise(browser, url, path):
     assert reverse.evaluate('el => new DOMMatrix(getComputedStyle(el).transform).b === 0')
     page.mouse.up()
     expect(nav).to_contain_text('Ch. 3')
+    assert 1 < bar.evaluate('el => el.value') < 2
     expect(reverse).to_have_count(0)
     assert spread.locator('.leaf').evaluate_all("""els => els.every(el =>
         getComputedStyle(el).transform === 'none' && getComputedStyle(el).clipPath === 'none')""")
@@ -103,6 +110,7 @@ def exercise(browser, url, path):
     expect(under.locator('h1')).to_have_text('Section 0')
     page.mouse.up()
     expect(nav).to_contain_text('Ch. 2')
+    expect(bar).to_have_js_property('value', 1)
     assert spread.screenshot() == original
 
     for i in range(2, 14, 2):
@@ -156,12 +164,14 @@ def exercise(browser, url, path):
     forward.click()
     expect(nav).to_contain_text('Ch. 500')
     expect(forward).to_be_disabled()
-    expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
+    expect(bar).to_have_js_property('position', 1)
     page.set_viewport_size({'width': 430, 'height': 700})
     layout('spread')
     expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
     layout('continuous')
     page.locator('#book-content').wait_for()
+    expect(bar).to_have_count(0)
+    expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
     page.keyboard.press('Control+End')
     page.wait_for_function('live.size === 0', timeout=5000)
     assert not errors, errors

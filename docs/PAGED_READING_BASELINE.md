@@ -5,9 +5,17 @@ New books open in continuous scrolling. Use the toolbar layout button or
 mode and paged layout for each book in its existing reading position.
 Older positions without a layout open in continuous mode.
 
-Open **Settings → Behavior → Reading layout** to choose a layout. In paged
-mode the footer counts pages within each chapter. The toolbar shows progress
-through the book. Click the facing page to make it the anchor for reflow.
+Open **Settings → Behavior → Reading layout** to choose a layout. Continuous
+mode shows the book percentage in the toolbar. In paged mode a thin bar
+along the toolbar's lower edge shows progress through the book. The footer
+counts pages within each chapter. Click the facing page to make it the
+anchor for reflow.
+
+The bar updates when a turn lands. Cancelling a turn leaves it unchanged.
+It fills when the last page is visible, including when a book fits on one
+screen. Switching between one and two pages can bring the last page into
+view or move it to the next spread. The reader checks this after reflow
+using only the chapters it has already laid out.
 
 | Reading layout | Behavior |
 | --- | --- |

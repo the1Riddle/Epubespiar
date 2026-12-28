@@ -8,7 +8,7 @@ export function useReaderInteractions({
   isDragging,
 }) {
   const handleContentScroll = ({ progress, chapterIndex }) => {
-    currentPage.value = Number.isFinite(progress) ? Math.round(progress) : 0;
+    currentPage.value = Number.isFinite(progress) ? progress : 0;
     if (chapterIndex >= 0 && chapters.value[chapterIndex])
       currentChapter.value = chapters.value[chapterIndex].href;
     schedulePersistReadingPosition();

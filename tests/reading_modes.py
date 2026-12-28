@@ -45,6 +45,7 @@ def exercise(browser, url, path):
     assert position["scrollPercentage"] > 1
     nav = page.get_by_role('navigation', name='Page navigation')
     spread = page.locator('.spread')
+    bar = page.get_by_role('progressbar', name='Book progress')
 
     def toggle():
         page.keyboard.press('Alt+p')
@@ -57,6 +58,12 @@ def exercise(browser, url, path):
         current = page.evaluate(saved)
         for field in ['chapterHref', 'contentOffset', 'scrollPercentage']:
             assert position[field] == current[field], (position, current)
+        if mode == 'paged':
+            expect(page.locator('.page-indicator')).to_have_count(0)
+            expect(bar).to_have_js_property('value', current['scrollPercentage'])
+        else:
+            expect(bar).to_have_count(0)
+            expect(page.locator('.page-indicator')).to_have_text(f"{current['scrollPercentage']} of 100%")
         check_character(page, position['contentOffset'])
 
     page.get_by_role('button', name='Switch to paged reading').click()
@@ -106,7 +113,7 @@ def exercise(browser, url, path):
     page.mouse.move(x - 240, y + 32, steps=6)
     page.mouse.up()
     expect(nav).not_to_have_text(old)
-    assert int(page.locator(".page-indicator").inner_text().split()[0]) >= position["scrollPercentage"]
+    assert bar.evaluate('el => el.value') >= position["scrollPercentage"]
     settled()
     page.keyboard.press('ArrowLeft')
     expect(nav).to_have_text(old)
@@ -122,16 +129,20 @@ def exercise(browser, url, path):
     page.get_by_label('Close settings').click()
     page.touchscreen.tap(x, y)
     expect(nav).not_to_have_text(old)
-    assert int(page.locator(".page-indicator").inner_text().split()[0]) >= position["scrollPercentage"]
+    assert bar.evaluate('el => el.value') >= position["scrollPercentage"]
     settled()
     page.emulate_media(reduced_motion='reduce')
     page.keyboard.press('ArrowLeft')
     expect(nav).to_have_text(old)
     assert page.locator('.spread[data-turn]').count() == 0
     page.wait_for_function('() => (' + saved + ')()?.layout === "single"')
+    # Returning to the page lands on its first line, which can be earlier
+    # than the original character carried over from continuous scrolling.
+    before_close = bar.evaluate('el => el.value')
     page.keyboard.press('Control+End')
     page.locator('.book-info').first.click()
     expect(nav).to_have_text(old)
+    expect(bar).to_have_js_property('value', before_close)
     settings()
     expect(page.get_by_label('Reading layout')).to_have_value('single')
     expect(page.get_by_label('Page transition')).to_have_value('slide')
@@ -157,6 +168,9 @@ def mobile_handoff(browser, url, path):
     toggle = page.locator('.layout-toggle')
     toggle.tap()
     expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
+    bar = page.get_by_role('progressbar', name='Book progress')
+    expect(bar).to_be_visible()
+    assert bar.bounding_box()['width'] == 360
 
     def zoom(percent):
         page.get_by_role('button', name='Reader settings', exact=True).tap()

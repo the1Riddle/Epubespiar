@@ -32,7 +32,8 @@ Flanreader short for Flan EPUB reader is powerful browser extension for reading 
 - **Font Controls**: Adjust text size for comfortable reading
 - **Responsive Design**: Works great on desktop and mobile devices
 - **Epub URL Intercepts**: toggle on and off to open epub books automatically from URLs
-- **Progress Tracking**: Through percentage
+- **Reading layouts** Switch between continuous scrolling and paged reading with Alt+P.
+- **Reading progress** Continuous mode shows a percentage. Paged mode shows a progress bar and chapter page numbers.
 
 ### 🎯 Smart Interactions
 - **Drag & Drop**: Drop EPUB files onto the reader to open immediately and add to the library

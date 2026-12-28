@@ -9,8 +9,9 @@
           <span class="sidebar-text">Epubespiar</span>
         </strong>
       </button>
-      <div class="page-indicator">
-        <span>{{ currentPage }} of {{ totalPages }}%</span>
+      <progress v-if="paged" aria-label="Book progress" :value="currentPage" :max="totalPages" />
+      <div v-else class="page-indicator">
+        <span>{{ Math.round(currentPage) }} of {{ totalPages }}%</span>
       </div>
     </div>
     
@@ -263,6 +264,7 @@ export default {
   
   <style scoped>
   .header-toolbar {
+    position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -327,6 +329,23 @@ export default {
     margin-left: 10px;
     font-size: 14px;
   }
+
+  /* Use the toolbar divider so progress never changes the page height. */
+  progress {
+    position: absolute;
+    left: 0;
+    bottom: -2px;
+    width: 100%;
+    height: 3px;
+    border: 0;
+    appearance: none;
+    pointer-events: none;
+    background: var(--border-color, #d1d5db);
+    color: color-mix(in srgb, var(--hover-outline-color, #10b981) 72%, var(--text-color, black));
+  }
+  progress::-webkit-progress-bar { background: transparent; }
+  progress::-webkit-progress-value { background: currentColor; }
+  progress::-moz-progress-bar { background: currentColor; }
   
   select {
     padding: 2px 8px;
