@@ -37,12 +37,20 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       const dataTransfer = new DataTransfer();
       dataTransfer.items.add(new File([new Uint8Array(bytes)], 'book.epub',
           {type: 'application/epub+zip'}));
+      // Loading replaces the reader shell. Observe its parent, and timestamp
+      // the mount in the browser rather than including Playwright polling time.
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.chapter-content-host')?.shadowRoot?.querySelector('h1')) return;
+        window.firstMountMs = performance.now() - window.start;
+        observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
       window.start = performance.now();
       reader.dispatchEvent(new DragEvent('drop', {bubbles:true, dataTransfer}));
     }""", list(path.read_bytes()))
     chapters = page.locator('.chapter-content-host')
     chapters.first.wait_for(timeout=60000)
-    print('First chapter (ms)', page.evaluate('performance.now()-start'))
+    print('First chapter mount (ms)', page.evaluate('window.firstMountMs'))
     page.wait_for_timeout(600)
     if not firefox:
         session = page.context.new_cdp_session(page)

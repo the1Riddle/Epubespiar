@@ -72,7 +72,7 @@
         @close-book="handleCloseBook"
       />
 
-      <epub-renderer
+      <component :is="renderer"
         :key="currentBookKey"
         ref="bookContent"
         :isLoading="false"
@@ -100,6 +100,7 @@ import BookshelfSidebar from './components/BookshelfSidebar.vue';
 import useBookStorage from '../../composables/useBookStorage.js';
 import HeaderToolbar from './components/HeaderToolbar.vue';
 import SidebarComponent from './components/SidebarComponent.vue';
+import { useReadingMode } from '../../composables/reader/useReadingMode.js';
 import EpubRenderer from './components/EpubRenderer.vue';
 import LoadingPage from './components/LoadingPage.vue';
 import ReaderSettings from './components/ReaderSettings.vue';
@@ -118,12 +119,12 @@ export default {
   components: {
     BookshelfSidebar, HeaderToolbar,
     SidebarComponent,
-    EpubRenderer,
     LoadingPage, ReaderSettings
   },
   setup() {
     const { addNotification } = useNotification();
     const readerState = useReaderState();
+    const { renderer } = useReadingMode(EpubRenderer, readerState.currentBookKey);
     const fullBook = ref(false);
     const settingsOpen = ref(false);
     const headerToolbar = ref(null);
@@ -436,7 +437,7 @@ export default {
     });
 
     return {
-      headerToolbar,
+      renderer, headerToolbar,
       bookshelfOpen, shelfBooks, toggleBookshelf, toggleSettings, openShelfBook, onBookDeleted,
       sidebarOpen, currentPage, totalPages,
       settingsOpen, fontWeight, fontFamily, showInlineControls, currentChapterTitle,

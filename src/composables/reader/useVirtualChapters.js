@@ -1,4 +1,5 @@
 import { nextTick, onBeforeUnmount, shallowReactive, watch } from "vue";
+import { captureLocation, resolveLocation } from "../../services/reading/contentLocation.js";
 
 // Keep the article boxes in normal flow. Only their expensive shadow trees
 // come and go. Box heights are CSS pixels, scroll coordinates are scaled.
@@ -201,16 +202,22 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     });
   }
 
-  function position() {
+  function position(includeContent = true) {
     if (!container.value || !elements.size) return;
     const index = indexAt(0);
     const el = elements.get(index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
-    const blocks = shadow?.querySelectorAll(blockSelector) || [];
+    const content = shadow?.querySelector('.chapter-content');
+    if (!content || destination) return;
+    const root = container.value;
+    const viewportTop = root.getBoundingClientRect().top;
+    const blocks = shadow.querySelectorAll(blockSelector);
     const block = Array.prototype.findIndex.call(blocks, node =>
-      node.getBoundingClientRect().bottom > container.value.getBoundingClientRect().top);
+      node.getBoundingClientRect().bottom > viewportTop);
     return {
-      version: 2,
+      version: 3,
+      readingMode: 'continuous',
+      ...(includeContent ? captureLocation(content, viewportTop + root.clientTop) : {}),
       scrollPercentage: atEnd(container.value) ? 100 : Math.min(99, progress),
       block,
       blockOffset: block >= 0 ? top(blocks[block]) : 0,
@@ -228,12 +235,19 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (destination !== target || stopped) return;
     const el = elements.get(target.index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
-    const block = target.saved?.block;
+    // Existing block anchors keep exact pixel alignment through late image loads.
+    const block = target.saved?.readingMode === 'paged' ? undefined : target.saved?.block;
     const passage = block >= 0 && shadow?.querySelectorAll(blockSelector)[block];
     const node = target.fragment && (shadow?.getElementById(target.fragment) ||
       shadow?.querySelector('[name="' + CSS.escape(target.fragment) + '"]'));
     let offset = top(el) + (target.saved?.chapterProgress || 0) * el.getBoundingClientRect().height;
     if (passage) offset = top(passage) - target.saved.blockOffset;
+    else if (target.saved?.version === 3 &&
+             (target.saved.readingMode === 'paged' || target.saved.chapterProgress == null)) {
+      const content = shadow?.querySelector('.chapter-content');
+      const y = content && resolveLocation(content, target.saved);
+      if (Number.isFinite(y)) offset = y - container.value.getBoundingClientRect().top - container.value.clientTop;
+    }
     if (node) offset = top(node);
     anchorTop = documentTop(target.index);
     const root = container.value;
@@ -285,7 +299,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     if (root !== container.value || !elements.size) return;
     const saved = props.manager.position;
     const index = props.chapters.findIndex(c => c.href === saved?.chapterHref);
-    if (index >= 0 && saved.version === 2) return scrollToChapter(index, null, saved);
+    if (index >= 0 && (saved.version === 2 || saved.version === 3)) return scrollToChapter(index, null, saved);
     if (!saved || (index < 0 && !saved.scrollPercentage)) return scroll();
     // Older bookmarks carry a chapter and a percentage, but no block offset.
     const target = props.chapters.at(-1).end * (saved.scrollPercentage || 0) / 100;
@@ -301,7 +315,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
 
   watch(() => props.fullBook, scroll);
   watch(() => [props.zoomLevel, props.fontSize, props.fontFamily, props.fontWeight], async () => {
-    const saved = position();
+    const saved = position(false);
     if (!saved || destination) return;
     await nextTick();
     if (container.value) scrollToChapter(saved.chapterIndex, null, saved);

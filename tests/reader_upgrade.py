@@ -34,13 +34,41 @@ def exercise(browser, url, path):
         page.locator('.hidden-input').set_input_files(path)
         page.get_by_text('Line 39', exact=True).wait_for()
         page.wait_for_function("""() => Object.values(JSON.parse(localStorage.local_readerReadingPositions))
-            .some(p => p.version === 2)""", timeout=5000)
+            .some(p => p.version === 3 && p.readingMode === 'continuous' && Number.isInteger(p.contentOffset))""", timeout=5000)
         root = page.locator('#book-content')
         actual = root.evaluate('el => 100 * el.scrollTop / (el.scrollHeight - el.clientHeight)')
         assert abs(actual - percentage) < 1, (percentage, actual)
         for gradient, color in [('linearGradient', 'blue'), ('radialGradient', 'red')]:
             stop = root.locator(f'{gradient}#{color} stop')
             assert stop.get_attribute('stop-color', timeout=2000) == color
+        assert not page.evaluate("""() => performance.getEntriesByType('resource')
+            .some(entry => entry.name.includes('PagedRenderer'))""")
+        page.close()
+
+    # A v2 pixel anchor and a paged logical offset should both find Line 20.
+    prefix = 'PublishercoloursReadercolours' + ''.join(f'Line{i}' for i in range(20))
+    for saved in [
+        {'version': 2, 'block': 22, 'blockOffset': 0},
+        {'version': 3, 'readingMode': 'paged', 'contentOffset': len(prefix)},
+    ]:
+        page = browser.new_page(viewport={'width': 900, 'height': 450})
+        page.goto(url)
+        saved['chapterHref'] = 'a.xhtml'
+        page.evaluate("s => localStorage.setItem('local_readerReadingPositions', s)",
+                      json.dumps({'id:theme-test': saved}))
+        page.locator('.hidden-input').set_input_files(path)
+        line = page.get_by_text('Line 20', exact=True)
+        line.wait_for()
+        page.wait_for_function("""offset => Object.entries(JSON.parse(localStorage.local_readerReadingPositions))
+            .some(([key, p]) => key.startsWith('sha256:') && p.version === 3 &&
+                  p.contentOffset === offset)""", arg=len(prefix), timeout=5000)
+        y = line.evaluate("""(el, version) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const target = version === 2 ? el.getBoundingClientRect() : range.getBoundingClientRect();
+            return target.top - document.querySelector('#book-content').getBoundingClientRect().top;
+        }""", saved['version'])
+        assert abs(y) <= 2, (saved, y)
         page.close()
 
 
