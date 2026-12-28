@@ -196,6 +196,15 @@
           >
             <section>
               <label class="switch-row">
+                <span><strong>Reading layout</strong><small>Paged layouts are a preview for this book session.</small></span>
+                <select aria-label="Reading layout" :value="layout" @change="$emit('change-layout', $event.target.value)">
+                  <option value="continuous">Continuous</option>
+                  <option value="auto">Paged · Auto</option>
+                  <option value="single">Single page</option>
+                  <option value="spread">Two pages</option>
+                </select>
+              </label>
+              <label v-if="layout === 'continuous'" class="switch-row">
                 <span>
                   <strong>Render the entire book</strong>
                   <small>Load all chapters for browser search, accessibility or printing. Uses more memory.</small>
@@ -256,7 +265,8 @@ const showInlineControls = defineModel('showInlineControls', {
   type: Boolean,
   default: true,
 });
-const emit = defineEmits(['close']);
+defineProps({ layout: { type: String, default: 'continuous' } });
+const emit = defineEmits(['close', 'change-layout']);
 const { currentTheme, themes, themeOptions, setTheme, installed, preview } = useTheme();
 function swatch(theme) {
   if (!theme.variables) return;
@@ -759,6 +769,8 @@ select {
 .switch-row > span:first-child {
   flex: 1;
 }
+
+.switch-row select { width: auto; max-width: 48%; }
 
 .switch-row strong {
   display: block;

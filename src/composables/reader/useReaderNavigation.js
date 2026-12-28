@@ -26,6 +26,7 @@ export function useReaderNavigation({
   const getScrollElement = () =>
     bookContent.value?.getContentElement?.() || null;
   const scrollUp = () => {
+    if (bookContent.value?.turn) return bookContent.value.turn(-1);
     const element = getScrollElement();
     if (element)
       element.scrollBy({
@@ -35,6 +36,7 @@ export function useReaderNavigation({
   };
 
   const scrollDown = () => {
+    if (bookContent.value?.turn) return bookContent.value.turn(1);
     const element = getScrollElement();
     if (element)
       element.scrollBy({

@@ -1,0 +1,108 @@
+"""Run against the packaged Chromium reader, using only generated local books."""
+from zipfile import ZipFile
+from playwright.sync_api import expect
+from theme_browser import run
+from browser_smoke import fixture_png
+
+
+def exercise(browser, url, path):
+    with ZipFile(path, 'w') as book:
+        book.writestr('mimetype', 'application/epub+zip')
+        book.writestr('META-INF/container.xml', '<container><rootfile full-path="book.opf"/></container>')
+        manifest, spine = [], []
+        for i in range(500):
+            manifest.append(f'<item id="c{i}" href="{i}.xhtml" media-type="application/xhtml+xml"/>')
+            spine.append(f'<itemref idref="c{i}"/>')
+            body = f'<h1>Section {i}</h1><img src="{i}.png" />'
+            if i == 1:
+                body += '<a href="498.xhtml#end">Skip ahead</a>'
+            if i == 6:
+                body = '<div style="width:1200px;height:1900px"><img style="position:absolute" src="6.png"/></div>'
+            if i == 498:
+                body += '<p>' + ('A very long paragraph. ' * 900) + '</p><p id="end">Destination</p>'
+            book.writestr(f'{i}.png', fixture_png())
+            book.writestr(f'{i}.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body>' + body + '</body></html>')
+        book.writestr('book.opf', '<package><metadata><title>Pages</title></metadata><manifest>' +
+                      ''.join(manifest) + '</manifest><spine>' + ''.join(spine) + '</spine></package>')
+
+    page = browser.new_page(viewport={'width': 1200, 'height': 800})
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.add_init_script("""
+        window.live = new Set();
+        const create = URL.createObjectURL, release = URL.revokeObjectURL;
+        URL.createObjectURL = data => { const url = create(data); live.add(url); return url };
+        URL.revokeObjectURL = url => { live.delete(url); release(url) };
+    """)
+    page.goto(url)
+    page.locator('.hidden-input').set_input_files(path)
+    page.locator('#chapter-0 h1').wait_for()
+    assert not page.evaluate("performance.getEntriesByType('resource').some(e => e.name.includes('PagedRenderer'))")
+
+    def layout(mode):
+        page.get_by_label('Reader settings', exact=True).first.click()
+        page.get_by_role('tab', name='Behavior').click()
+        page.get_by_label('Reading layout').select_option(mode)
+        page.get_by_label('Close settings').click()
+
+    layout('auto')
+    nav = page.get_by_role('navigation', name='Page navigation')
+    forward = nav.get_by_role('button', name='Next page')
+    back = nav.get_by_role('button', name='Previous page')
+    expect(back).to_be_disabled()
+    expect(nav).to_contain_text('Ch. 2')
+    for i in range(2, 14, 2):
+        forward.click()
+        expect(nav).to_contain_text(f'Ch. {i+1} ·')
+        assert page.locator('.chapter-content-host').count() <= 2
+        assert page.evaluate('live.size') <= 4
+        if i == 6:
+            art = page.locator('article[data-chapter-index="6"] img')
+            expect(art).to_be_in_viewport(ratio=0.99)
+            expect(nav).to_contain_text('Ch. 8')
+    for i in range(10, -1, -2):
+        page.keyboard.press('ArrowLeft')
+        expect(nav).to_contain_text(f'Ch. {i+1} ·')
+    # A pending image gets dimensions after the first spread has settled.
+    image = page.locator('article[data-chapter-index="0"] img')
+    image.evaluate('''img => {
+        img.style.width = '100%';
+        img.style.height = '680px';
+        img.dispatchEvent(new Event('load'));
+    }''')
+    expect(nav).to_contain_text('1–2/2')
+    image.evaluate('''img => {
+        img.style.cssText = '';
+        img.dispatchEvent(new Event('load'));
+    }''')
+    expect(nav).to_contain_text('Ch. 2')
+    page.get_by_text('Skip ahead').click()
+    dest = page.get_by_text('Destination', exact=True)
+    expect(dest).to_be_in_viewport()
+    expect(nav).to_contain_text('Ch. 499')
+    back.click()
+    expect(dest).not_to_be_in_viewport()
+    forward.click()
+    expect(dest).to_be_in_viewport()
+    page.keyboard.press('Alt+=')
+    expect(dest).to_be_in_viewport()
+    layout('single')
+    expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
+    expect(dest).to_be_in_viewport()
+    forward.click()
+    expect(nav).to_contain_text('Ch. 500')
+    expect(forward).to_be_disabled()
+    expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
+    page.set_viewport_size({'width': 430, 'height': 700})
+    layout('spread')
+    expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
+    layout('continuous')
+    page.locator('#book-content').wait_for()
+    page.keyboard.press('Control+End')
+    page.wait_for_function('live.size === 0', timeout=5000)
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == '__main__':
+    run(exercise)

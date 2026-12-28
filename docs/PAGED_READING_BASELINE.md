@@ -1,9 +1,39 @@
 # Continuous reading baseline for paged mode
 
-The reference is main at `e1bf3f2`. Phases 0–2 leave continuous reading as the
-only selectable mode. The paged viewport is a separate chunk. Its readiness
-flag stays off until a page provider can display a real chapter. Loading a
-module must never replace the current reader with an empty viewport.
+Continuous scrolling remains the default when opening a book. To try the
+preview, open **Settings → Behavior → Reading layout**. Use the arrows below
+the page, the left and right arrow keys or a horizontal swipe to turn pages.
+The footer counts pages within each chapter. The toolbar shows whole-book
+progress. Changing the layout lasts for the current session with that book.
+
+| Reading layout | Behavior |
+| --- | --- |
+| Continuous | Existing virtual scrolling, including the optional full-book setting |
+| Paged · Auto | Two pages at 900 CSS pixels of available reader width, one below that |
+| Single page | One page at any width |
+| Two pages | Two pages from 640 CSS pixels, one on narrower screens |
+
+## Phases 3–5
+
+The paged renderer loads on demand. It uses CSS columns in the same sanitized
+Shadow DOM as continuous reading. The column width and gap determine where a
+page begins. Text ranges and media positions map logical offsets to columns.
+A resize, typography change or late image load remeasures the visible spread.
+A page turn can cross a chapter boundary in either direction.
+
+The window holds one or two mounted chapters. The chapter manager may prepare
+one neighboring chapter on either side under the existing 32 MiB speculative
+resource budget and two-read concurrency limit. The browser lays out each
+mounted chapter in full, so a single unusually large chapter can still cost
+time and memory. No array of per-page HTML copies or whole-book page count
+is built. Object URLs belong to the chapter manager.
+
+Run `python tests/paged_reader.py` after the production build to check the
+preview in Chromium. The test uses a generated 500-chapter EPUB and checks
+cross-chapter navigation, late image sizing, illustration fit, fragment jumps,
+reflow, narrow viewports, bounded mounts and URL cleanup. The phase 0
+measurements below are the historical reference for continuous reading,
+based on main at `e1bf3f2`.
 
 ## Chromium results
 

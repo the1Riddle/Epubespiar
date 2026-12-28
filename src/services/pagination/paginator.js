@@ -1,0 +1,78 @@
+import { contentRuns } from '../reading/contentLocation.js';
+
+// A fixed-size comic or cover wrapper can exceed the column even if the
+// embedded image fits. Keep the original sanitized link and SVG subtree.
+export function prepareArtwork(root) {
+  const graphics = root.querySelectorAll('img, svg');
+  if (graphics.length !== 1 || root.querySelector('table, math, audio, video')) return;
+  const graphic = graphics[0];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.data.trim() && !graphic.contains(node)) return;
+  }
+  if (graphic.localName === 'svg' && !graphic.hasAttribute('viewBox')) {
+    const w = parseFloat(graphic.getAttribute('width'));
+    const h = parseFloat(graphic.getAttribute('height'));
+    if (w > 0 && h > 0) graphic.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+  }
+  root.classList.add('reader-artwork');
+  for (let parent = graphic.parentElement; parent !== root; parent = parent.parentElement) {
+    parent.classList.add('reader-artwork-wrapper');
+  }
+}
+
+// The browser fragments the live, sanitized chapter. Consecutive columns
+// are one pitch apart, including the two facing page margins.
+export function measureChapter(root, pitch) {
+  const left = root.getBoundingClientRect().left;
+  const count = Math.max(1, Math.round((root.scrollWidth + pitch - root.clientWidth) / pitch));
+  const column = rect => Math.max(0, Math.min(count - 1, Math.floor((rect.left - left + 1) / pitch)));
+  const range = document.createRange();
+
+  function at(node, i) {
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    return column(range.getBoundingClientRect());
+  }
+
+  function locate({ fragment, contentOffset, chapterProgress }) {
+    if (fragment) {
+      const tree = root.getRootNode();
+      const anchor = tree.getElementById(fragment) || tree.querySelector('[name="' + CSS.escape(fragment) + '"]');
+      const rect = anchor?.getClientRects()[0];
+      if (rect) return column(rect);
+    }
+    if (contentOffset > 0) {
+      for (const { node, start, length } of contentRuns(root)) {
+        if (contentOffset >= start + length) continue;
+        if (node.nodeType === Node.ELEMENT_NODE) return column(node.getBoundingClientRect());
+        let skip = contentOffset - start;
+        for (let i = 0; i < node.length; i++) {
+          if (!/\s/.test(node.data[i]) && skip-- === 0) return at(node, i);
+        }
+      }
+    }
+    return Math.min(count - 1, Math.floor((chapterProgress || 0) * count));
+  }
+
+  function offset(page) {
+    if (!page) return 0;
+    for (const { node, start } of contentRuns(root)) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if (column(node.getBoundingClientRect()) >= page) return start;
+        continue;
+      }
+      range.selectNodeContents(node);
+      if (range.getBoundingClientRect().right < left + pitch * page) continue;
+      // Binary search only the run that crosses the requested page break.
+      let low = 0, high = node.length - 1;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (at(node, mid) < page) low = mid + 1;
+        else high = mid;
+      }
+      return start + node.data.slice(0, low).replace(/\s/g, '').length;
+    }
+  }
+  return { count, locate, offset };
+}

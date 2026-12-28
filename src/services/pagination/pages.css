@@ -1,0 +1,42 @@
+.chapter-content {
+  box-sizing: border-box !important;
+  width: var(--leaf-width) !important;
+  height: var(--leaf-height) !important;
+  columns: 1 !important;
+  column-fill: auto !important;
+  column-gap: var(--leaf-gap) !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+.chapter-content :is(img, svg, video, canvas) {
+  max-height: var(--leaf-height) !important;
+  max-width: 100% !important;
+  object-fit: contain;
+  break-inside: avoid;
+}
+.chapter-content :is(pre, table) {
+  box-sizing: border-box;
+  max-height: var(--leaf-height);
+  max-width: 100%;
+  overflow: auto;
+  break-inside: avoid;
+}
+.chapter-content :is(h1,h2,h3) { break-after: avoid; }
+.chapter-content > :first-child { margin-top: 0; }
+.chapter-content.reader-artwork {
+  display: grid !important;
+  place-items: center;
+  line-height: 0;
+}
+.reader-artwork .reader-artwork-wrapper {
+  display: contents !important;
+}
+.reader-artwork :is(img, svg) {
+  position: static !important;
+  width: var(--leaf-width) !important;
+  height: var(--leaf-height) !important;
+  margin: 0 !important;
+  object-fit: contain !important;
+}

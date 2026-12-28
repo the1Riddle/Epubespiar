@@ -74,6 +74,7 @@
 
       <component :is="renderer"
         :key="currentBookKey"
+        v-bind="layout === 'continuous' ? {} : { layout }"
         ref="bookContent"
         :isLoading="false"
         :isBookLoaded="isBookLoaded"
@@ -90,6 +91,7 @@
     <reader-settings v-if="settingsOpen && isBookLoaded" @close="settingsOpen = false"
       v-model:fontSize="fontSize" v-model:zoomLevel="zoomLevel"
       v-model:fontWeight="fontWeight" v-model:fontFamily="fontFamily"
+      :layout="layout" @change-layout="changeLayout"
       v-model:fullBook="fullBook" v-model:showInlineControls="showInlineControls" />
   </div>
 </template>
@@ -124,7 +126,7 @@ export default {
   setup() {
     const { addNotification } = useNotification();
     const readerState = useReaderState();
-    const { renderer } = useReadingMode(EpubRenderer, readerState.currentBookKey);
+    const { renderer, mode, selectMode } = useReadingMode(EpubRenderer, readerState.currentBookKey);
     const fullBook = ref(false);
     const settingsOpen = ref(false);
     const headerToolbar = ref(null);
@@ -140,6 +142,23 @@ export default {
       showLoadingProgress, loadingProgress, isBookLoaded,
       manager, resetReaderState
     } = readerState;
+
+    const pageLayout = ref('auto');
+    const layout = computed(() => mode.value === 'continuous' ? 'continuous' : pageLayout.value);
+    async function changeLayout(value) {
+      const session = manager.value;
+      if (!session) return;
+      session.position = bookContent.value?.position?.() ?? session.position;
+      try {
+        if (value === 'continuous') await selectMode('continuous');
+        else {
+          pageLayout.value = value;
+          if (mode.value !== 'paged') await selectMode('paged');
+        }
+      } catch {
+        addNotification({ type: 'error', message: 'Could not load paged reading. Please try again.' });
+      }
+    }
 
     const currentChapterTitle = computed(() => {
       const href = currentChapter.value?.split('#')[0];
@@ -437,7 +456,7 @@ export default {
     });
 
     return {
-      renderer, headerToolbar,
+      renderer, layout, changeLayout, headerToolbar,
       bookshelfOpen, shelfBooks, toggleBookshelf, toggleSettings, openShelfBook, onBookDeleted,
       sidebarOpen, currentPage, totalPages,
       settingsOpen, fontWeight, fontFamily, showInlineControls, currentChapterTitle,

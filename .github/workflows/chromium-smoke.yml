@@ -34,6 +34,7 @@ jobs:
       - name: Check upgrades, artwork, themes and bookshelf
         run: |
           python tests/reader_upgrade.py
+          python tests/paged_reader.py
           python tests/theme_browser.py
           python tests/bookshelf_browser.py
       - name: Verify native chapter rendering in Firefox

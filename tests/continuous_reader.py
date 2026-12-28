@@ -112,8 +112,13 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     assert offset(target) < -150
     page.keyboard.press("Alt+,")
     page.wait_for_timeout(350)
-    root.evaluate('el=>el.scrollTop=0')
+    # A late resize above the old anchor must not undo a jump to the start.
+    root.evaluate('''el => {
+        document.querySelector('#chapter-497').style.paddingTop = '9000px';
+        el.scrollTop = 0;
+    }''')
     page.locator('#chapter-0 h1').wait_for(timeout=5000)
+    assert root.evaluate('el => el.scrollTop') == 0
     assert chapters.count() <= 7
     for i in [*range(1, 12), *range(10, -1, -1)]:
         article = page.locator(f'#chapter-{i}')
