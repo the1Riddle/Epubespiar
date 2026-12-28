@@ -41,6 +41,7 @@ jobs:
           for target in chrome firefox; do
             export BROWSER="$target"
             python tests/paged_reader.py
+            python tests/paged_walk.py
             python tests/reading_modes.py
             (
               python -m http.server 18743 --bind 127.0.0.1 --directory "dist/$target" >/dev/null 2>&1 &

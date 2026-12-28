@@ -31,7 +31,7 @@ export const paginationReady = true;
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch } from 'vue';
 import ChapterContent from './ChapterContent.vue';
 import { getHighlightedChapterContent } from '../../../services/reading/highlight.js';
-import { measureChapter, prepareArtwork } from '../../../services/pagination/paginator.js';
+import { measureChapter, prepareArtwork, sizeIllustrations } from '../../../services/pagination/paginator.js';
 import { pageWindow, turnTarget } from '../../../services/pagination/pageWindow.js';
 import { createPageTurn } from '../../../services/pagination/pageTurn.js';
 import '../../../services/pagination/turn.css';
@@ -116,6 +116,7 @@ function setArticle(index, el) {
 function publish(index, chapter) {
   if (stopped || !required.has(index)) return;
   mounted.set(index, chapter.error ? chapter : {
+    sizes: new Map(),
     body: getHighlightedChapterContent(chapter),
     styles: [...chapter.styles, { css: pageCss }],
   });
@@ -142,10 +143,12 @@ function request(indices) {
 }
 
 const prepared = new WeakSet();
+const sizing = new WeakSet();
+const content = article => article?.querySelector('.chapter-content-host')?.shadowRoot?.querySelector('.chapter-content');
 function measure(index) {
   if (mounted.get(index)?.error) return { count: 1, locate: () => 0, offset: () => 0 };
-  const root = articles.get(index)?.querySelector('.chapter-content-host')?.shadowRoot?.querySelector('.chapter-content');
-  if (!root) return;
+  const root = content(articles.get(index));
+  if (!root || sizing.has(root)) return;
   // Image load events stay inside the ShadowRoot. Coalesce late dimensions
   // into the same offset-preserving pass used for font and viewport changes.
   if (!prepared.has(root)) {
@@ -153,6 +156,14 @@ function measure(index) {
     root.addEventListener('load', reflow, true);
     root.addEventListener('error', reflow, true);
     prepared.add(root);
+    if (!root.classList.contains('reader-artwork') && root.querySelector('img[src]')) {
+      sizing.add(root);
+      sizeIllustrations(root, mounted.get(index).sizes).finally(() => {
+        sizing.delete(root);
+        if (root.isConnected) schedule();
+      });
+      return;
+    }
   }
   return measureChapter(root, pitch.value);
 }
@@ -179,7 +190,18 @@ function render() {
     const { direction, preview: ready } = pending;
     pending = null;
     preview.value = { direction, pages: result.leaves };
-    nextTick(ready);
+    nextTick(() => {
+      if (stopped || !preview.value) return;
+      // Simultaneous views of separate columns must use the same geometry.
+      for (const el of surface.value.querySelectorAll('.leaf[inert] article')) {
+        const index = Number(el.dataset.chapterIndex);
+        const root = content(el);
+        if (!root || prepared.has(root)) continue;
+        prepareArtwork(root);
+        sizeIllustrations(root, mounted.get(index).sizes);
+      }
+      ready();
+    });
     return;
   }
   const { index, page, count } = result.leaves[0];

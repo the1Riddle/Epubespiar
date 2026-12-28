@@ -87,3 +87,32 @@ export function measureChapter(root, pitch) {
   }
   return { count, locate, offset, fragmentLocation };
 }
+
+// When entering a chapter backwards we need its final column immediately.
+// Learn intrinsic sizes from the already validated, local sources one at a
+// time. Keep the live images lazy and let the browser decode them on demand.
+export async function sizeIllustrations(root, sizes) {
+  if (root.classList.contains('reader-artwork')) return;
+  for (const img of root.querySelectorAll('img[src]')) {
+    if (!root.isConnected) return;
+    if (img.hasAttribute('width') && img.hasAttribute('height')) continue;
+    const src = img.getAttribute('src');
+    if (!sizes.has(src)) {
+      let probe = img;
+      if (!img.naturalWidth) {
+        probe = new Image();
+        await new Promise(resolve => {
+          probe.onload = probe.onerror = resolve;
+          probe.src = src;
+        });
+      }
+      sizes.set(src, [probe.naturalWidth, probe.naturalHeight]);
+    }
+    const [width, height] = sizes.get(src);
+    if (!root.isConnected || !width || !height || img.naturalWidth) continue;
+    // A publisher may set just the height of an inline icon or just the
+    // width of a chart. Leave that dimension alone and supply its ratio.
+    if (!img.width && !img.height && !img.hasAttribute('width')) img.width = width;
+    if (!img.style.aspectRatio) img.style.aspectRatio = 'auto ' + width + ' / ' + height;
+  }
+}

@@ -71,6 +71,12 @@ page begins. Text ranges and media positions map logical offsets to columns.
 A resize, typography change or late image load remeasures the visible spread.
 A page turn can cross a chapter boundary in either direction.
 
+When entering an illustrated chapter, the reader checks local images with
+missing dimensions one at a time before counting columns. Otherwise a
+backward turn can land several pages short of the chapter's end. Temporary
+page faces share these dimensions, which expire when the chapter unmounts.
+The images in the text keep their lazy loading behavior.
+
 At rest, the window holds one or two mounted chapters. The chapter manager may prepare
 one neighboring chapter on either side under the existing 32 MiB speculative
 resource budget and two-read concurrency limit. The browser lays out each
@@ -84,6 +90,12 @@ cross-chapter navigation, late image sizing, illustration fit, fragment jumps,
 reflow, narrow viewports, bounded mounts and URL cleanup. The phase 0
 measurements below are the historical reference for continuous reading,
 based on main at `e1bf3f2`.
+
+Run `python tests/paged_walk.py` to turn through an illustrated book in
+both directions at 1200 and 510 CSS pixels. It uses reduced motion to check
+the page sequence, progress, visible images and mounted chapter count
+independently of the animation tests. Set `EPUB_TEST_FILE` to the path of a
+local multi-chapter EPUB to run the same checks with your own book.
 
 ## Chromium results
 
@@ -148,6 +160,7 @@ export CHROMIUM_BIN=/path/to/chromium
 export CHROMIUM="$CHROMIUM_BIN"
 export READER_URL=http://127.0.0.1:8080/reader.html
 python tests/paged_reader.py
+python tests/paged_walk.py
 python tests/reading_modes.py
 python tests/continuous_reader.py
 python tests/reader_stress.py
@@ -157,7 +170,7 @@ python tests/reader_upgrade.py
 
 For Firefox, serve dist/firefox instead, set `BROWSER=firefox` and rerun
 the paged, reading modes, continuous, stress and chapter paths tests.
-The paged and reading modes tests serve the matching build themselves.
+The paged reader, page walk and reading modes tests serve the matching build themselves.
 
 The upgrade test serves the local feature build itself. It checks percentage
 and version 2 restores, a simulated paged location, version 3 writes, and
