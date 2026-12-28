@@ -273,12 +273,12 @@ class ReaderReflow(unittest.TestCase):
         check_word()
         self.assertAlmostEqual(root.evaluate('el => el.scrollTop'), 4400, delta=2)
 
-    def test_rotation_preserves_end_of_book(self):
+    def test_height_change_and_rotation_preserve_end_of_book(self):
         page = self.open_mobile_book("The last paragraph of the book. " * 300)
         root = page.locator('#book-content')
         root.evaluate('el => el.scrollTop = el.scrollHeight')
         expect(page.locator('.page-indicator')).to_have_text('100 of 100%')
-        for width, height in ((812, 375), (360, 740)):
+        for width, height in ((360, 480), (812, 375), (360, 740)):
             page.set_viewport_size({"width": width, "height": height})
             gap = root.evaluate("""async el => {
                 for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);

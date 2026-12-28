@@ -131,6 +131,10 @@ export default {
     const { mounted, placeholder, setChapterRef, scrollToChapter, position, handleScroll } =
       useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report, viewportWidth);
 
+    // A shorter viewport can move the end of the book without resizing
+    // any chapter or firing a scroll event. Recheck the visible window.
+    watch(viewportHeight, handleScroll, { flush: 'post' });
+
     const escapeHtml = (value) => value
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
