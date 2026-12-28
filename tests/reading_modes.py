@@ -33,7 +33,7 @@ def exercise(browser, url, path):
         page.keyboard.press('Alt+p')
 
     def settled():
-        page.wait_for_function("!document.documentElement.hasAttribute('data-reader-turn')")
+        page.wait_for_function("!document.querySelector('.spread[data-turn]')")
 
     def verify(mode):
         page.wait_for_function('mode => (' + saved + ')()?.readingMode === mode', arg=mode)
@@ -122,7 +122,7 @@ def exercise(browser, url, path):
     page.emulate_media(reduced_motion='reduce')
     page.keyboard.press('ArrowLeft')
     expect(nav).to_have_text(old)
-    assert page.locator('html[data-reader-turn]').count() == 0
+    assert page.locator('.spread[data-turn]').count() == 0
     page.wait_for_function('() => (' + saved + ')()?.layout === "single"')
     page.keyboard.press('Control+End')
     page.locator('.book-info').first.click()

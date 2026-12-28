@@ -47,10 +47,64 @@ def exercise(browser, url, path):
 
     layout('auto')
     nav = page.get_by_role('navigation', name='Page navigation')
+    spread = page.locator('.spread')
     forward = nav.get_by_role('button', name='Next page')
     back = nav.get_by_role('button', name='Previous page')
     expect(back).to_be_disabled()
     expect(nav).to_contain_text('Ch. 2')
+    # Hold a real pointer halfway through a cross-chapter turn. Check pixels
+    # on both sides, since the label alone used to pass with a blank wedge.
+    box = spread.bounding_box()
+    left, top, width, height = [box[k] for k in ('x', 'y', 'width', 'height')]
+    x, y = left + width - 10, top + 35
+    stationary = dict(x=left + 8, y=top + 8, width=width / 2 - 28, height=height - 16)
+    start = page.screenshot(clip=stationary)
+    original = spread.screenshot()
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - 365, y + 138, steps=6)
+    reverse, under = spread.locator('.reverse'), spread.locator('.under')
+    expect(reverse.locator('h1')).to_have_text('Section 2')
+    expect(under.locator('h1')).to_have_text('Section 3')
+    assert page.screenshot(clip=stationary) == start
+    assert spread.screenshot() != original
+    assert reverse.evaluate("""el => {
+        const m = new DOMMatrix(getComputedStyle(el).transform);
+        return m.b < -0.1 && getComputedStyle(el).clipPath.startsWith('polygon');
+    }""")
+    # Changing only the pointer's height changes the fold angle.
+    page.mouse.move(x - 365, y + 32)
+    assert reverse.evaluate("el => new DOMMatrix(getComputedStyle(el).transform).b > -0.5")
+    expect(nav).to_contain_text('Ch. 2')
+    page.mouse.move(x - 8, y)
+    page.mouse.up()
+    expect(forward).to_be_enabled()
+    assert spread.screenshot() == original
+    assert spread.locator('.chapter-content-host').count() == 2
+    assert page.evaluate('live.size') <= 4
+
+    # Start with an upright fold. The print on the back of the sheet is
+    # already in its final orientation, and release lands on the same pages.
+    y = top + height / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - width * .55, y, steps=8)
+    expect(reverse.locator('h1')).to_have_text('Section 2')
+    assert reverse.evaluate('el => new DOMMatrix(getComputedStyle(el).transform).b === 0')
+    page.mouse.up()
+    expect(nav).to_contain_text('Ch. 3')
+    expect(reverse).to_have_count(0)
+    assert spread.locator('.leaf').evaluate_all("""els => els.every(el =>
+        getComputedStyle(el).transform === 'none' && getComputedStyle(el).clipPath === 'none')""")
+    page.mouse.move(left + 8, top + height - 16)
+    page.mouse.down()
+    page.mouse.move(left + 430, top + height - 185, steps=8)
+    expect(reverse.locator('h1')).to_have_text('Section 1')
+    expect(under.locator('h1')).to_have_text('Section 0')
+    page.mouse.up()
+    expect(nav).to_contain_text('Ch. 2')
+    assert spread.screenshot() == original
+
     for i in range(2, 14, 2):
         forward.click()
         expect(nav).to_contain_text(f'Ch. {i+1} ·')
@@ -77,7 +131,7 @@ def exercise(browser, url, path):
     }''')
     expect(nav).to_contain_text('Ch. 2')
     page.get_by_text('Skip ahead').click()
-    dest = page.get_by_text('Destination', exact=True)
+    dest = spread.locator('.leaf:not([inert])').get_by_text('Destination', exact=True)
     expect(dest).to_be_in_viewport()
     expect(nav).to_contain_text('Ch. 499')
     # The destination is inside the old page. Reflow must follow the
@@ -89,8 +143,10 @@ def exercise(browser, url, path):
     expect(page.locator('.spread')).to_have_attribute('data-stride', '2')
     expect(dest).to_be_in_viewport()
     back.click()
+    expect(back).to_be_enabled()
     expect(dest).not_to_be_in_viewport()
     forward.click()
+    expect(back).to_be_enabled()
     expect(dest).to_be_in_viewport()
     page.keyboard.press('Alt+=')
     expect(dest).to_be_in_viewport()

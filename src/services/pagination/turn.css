@@ -1,63 +1,26 @@
-.paged-viewport .spread { touch-action: pan-y pinch-zoom; overflow: clip; }
-.paged-viewport .spread[data-drag] { user-select: none; }
-.paged-viewport .spread[data-drag^="flip"]::before {
+.paged-viewport .spread { touch-action: pan-y pinch-zoom; overflow: clip; isolation: isolate; }
+.spread[data-turn] { user-select: none; }
+.spread .under, .spread .reverse {
+  background: var(--epub-container-bg, white);
+  pointer-events: none;
+  z-index: 1;
+}
+.spread .reverse { z-index: 2; }
+/* A single page turns off the viewport. Let the print show faintly through the paper. */
+.spread[data-stride="1"][data-turn^="flip"] .reverse article { transform: scaleX(-1); opacity: .12; }
+.spread[data-turn^="flip"] :is(.under, .reverse)::after {
   content: "";
   position: absolute;
-  z-index: 2;
-  top: -50%;
-  left: calc(100% - var(--pull));
-  width: 200%;
-  height: 200%;
-  transform: skewX(var(--corner));
-  pointer-events: none;
-  box-shadow: -5px 0 18px #0004;
-  background: linear-gradient(90deg, #0002, #fff3 6px, transparent 20px, #0002 80px, #0004 210px),
-    var(--epub-container-bg, white);
+  inset: 0;
+  opacity: var(--shade);
+  background: linear-gradient(var(--angle), transparent calc(var(--depth) - 54px),
+    #0002 calc(var(--depth) - 12px), #0005 var(--depth));
 }
-.paged-viewport .spread[data-drag="flip-back"]::before {
-  right: calc(100% - var(--pull));
-  left: auto;
-  transform: scaleX(-1) skewX(var(--corner));
+.spread[data-turn^="flip"] .reverse::after {
+  box-shadow: inset 0 0 3px #0003;
+  background: linear-gradient(var(--angle), #0001, transparent calc(var(--depth) - 90px),
+    #fff2 calc(var(--depth) - 28px), #0002 var(--depth));
 }
-.paged-viewport .spread[data-drag="slide-forward"] { translate: calc(-1 * var(--pull)); }
-.paged-viewport .spread[data-drag="slide-back"] { translate: var(--pull); }
-
-/* The toolbar, sidebars and controls stay live outside the spread. */
-html[data-reader-turn] { view-transition-name: none; }
-html[data-reader-turn] .paged-viewport .spread { view-transition-name: reader-spread; }
-html[data-reader-turn]::view-transition { pointer-events: none; }
-html[data-reader-turn]::view-transition-group(reader-spread) { animation: none; }
-html[data-reader-turn]::view-transition-image-pair(reader-spread) {
-  isolation: isolate;
-  overflow: clip;
-  perspective: 1800px;
-}
-html[data-reader-turn]::view-transition-old(reader-spread),
-html[data-reader-turn]::view-transition-new(reader-spread) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-html[data-reader-turn^="flip"]::view-transition-old(reader-spread) {
-  z-index: 1;
-  transform-origin: left center;
-  animation: reader-fold 390ms cubic-bezier(.35,.08,.25,1) both;
-}
-html[data-reader-turn="flip-back"]::view-transition-old(reader-spread) {
-  transform-origin: right center;
-  animation-name: reader-unfold;
-}
-@keyframes reader-fold {
-  0% { transform: rotateY(0); }
-  45% { transform: rotateY(-39deg) skewY(-2deg); filter: brightness(.9) drop-shadow(12px 4px 10px #0005); }
-  100% { transform: rotateY(-90deg); filter: brightness(.65); }
-}
-@keyframes reader-unfold {
-  0% { transform: rotateY(0); }
-  45% { transform: rotateY(39deg) skewY(2deg); filter: brightness(.9) drop-shadow(-12px 4px 10px #0005); }
-  100% { transform: rotateY(90deg); filter: brightness(.65); }
-}
-html[data-reader-turn^="slide"]::view-transition-old(reader-spread) { animation: reader-slide 230ms ease-out both; }
-html[data-reader-turn^="slide"]::view-transition-new(reader-spread) { animation: reader-enter 230ms ease-out both; }
-html[data-reader-turn="slide-back"]::view-transition-group(reader-spread) { --sign: -1; }
-@keyframes reader-slide { to { translate: calc(-100% * var(--sign, 1)); } }
-@keyframes reader-enter { from { translate: calc(100% * var(--sign, 1)); } }
+.spread[data-turn^="slide"] .leaf { translate: var(--move) 0; }
+.spread[data-turn="slide-forward"] :is(.under, .reverse) { margin-left: 100%; }
+.spread[data-turn="slide-back"] :is(.under, .reverse) { margin-left: -100%; }

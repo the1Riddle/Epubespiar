@@ -20,15 +20,36 @@ through the book. Click the facing page to make it the anchor for reflow.
 
 Use the left and right arrow keys, footer buttons, a horizontal swipe or a tap
 at either outside edge. Start a mouse drag near the outer edge, then pull
-inward. Grabbing near a corner gives a diagonal fold. Drag back to the edge
-before releasing to cancel. Links, form controls, code blocks and tables
+inward. Grab the top or bottom quarter of the edge for a diagonal fold.
+Moving the pointer vertically changes its angle. The middle half of the
+edge gives a straight fold. Drag back to the edge before releasing to cancel. Links, form controls, code blocks and tables
 retain their own interactions. Start mouse text selection in the center.
 
 In **Settings → Behavior → Page transition**, choose Flip, Slide or None.
 The system reduced-motion setting takes priority. The paged bundle contains
-all turn styles and gesture handlers. On browsers with view transitions the
-animation captures the visible spread. The fallback animates the incoming
-spread. Neither path needs a second chapter tree.
+all turn styles and gesture handlers.
+
+In Flip, the current spread stays still. A forward turn reveals the next
+right page underneath, with the next left page printed on the reverse of
+the turning sheet. A backward turn exchanges those roles. In single-page
+mode the reverse shows the current page faintly through the paper.
+The crease bisects the line from the original corner to the dragged corner.
+Both faces use that same cut. Release animates from the current fold and
+publishes the new location only when the page lands. Keyboard and button
+turns use the same geometry over 560 ms.
+
+During a turn the chapter manager holds the visible and incoming pages.
+It retains at most four chapter hosts across both spreads, including
+temporary views when multiple faces need different columns of the same
+chapter. Those views share the chapter's existing object URLs. Large
+chapters can therefore cost extra layout and DOM memory during a turn.
+Completion and cancellation remove temporary hosts and restore the normal
+preload window. Switching modes or resizing cancels an in-flight fold.
+
+The fold tests check that both edges align. The paged browser test holds a
+pointer mid-turn, compares pixels on the stationary page, checks both
+incoming chapters, changes the angle and verifies the original spread
+after a cancellation and a return turn.
 
 ## Passage handoff
 
@@ -50,7 +71,7 @@ page begins. Text ranges and media positions map logical offsets to columns.
 A resize, typography change or late image load remeasures the visible spread.
 A page turn can cross a chapter boundary in either direction.
 
-The window holds one or two mounted chapters. The chapter manager may prepare
+At rest, the window holds one or two mounted chapters. The chapter manager may prepare
 one neighboring chapter on either side under the existing 32 MiB speculative
 resource budget and two-read concurrency limit. The browser lays out each
 mounted chapter in full, so a single unusually large chapter can still cost

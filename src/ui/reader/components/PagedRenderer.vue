@@ -2,15 +2,17 @@
   <div class="paged-viewport">
     <div class="page-area" ref="viewport" @click="followLink">
       <div ref="surface" class="spread" :style="spreadStyle" :data-stride="stride">
-        <article v-for="[index, chapter] in mounted" :key="index"
-          :data-chapter-index="index" :data-page="firstPage(index)"
-          :style="clip(index)" :ref="el => setArticle(index, el)">
-          <button v-if="chapter.error" @click="retry(index)">Could not load chapter. Retry</button>
-          <ChapterContent v-else :style="{ marginLeft: -firstPage(index) * pitch + 'px' }"
-            :book-styles="chapter.styles" :content-html="chapter.body"
-            :is-trusted-object-url="manager.isTrusted" :font-size="fontSize * zoomLevel"
-            :font-weight="fontWeight" :font-family="fontFamily" />
-        </article>
+        <div v-for="{ key, index, chapter, page, style, face } in panels" :key="key"
+          class="leaf" :class="face" :style="style" :inert="!!face">
+          <article v-if="chapter" :data-chapter-index="index" :data-page="page"
+            :ref="el => key === index && setArticle(index, el)">
+            <button v-if="chapter.error" @click="retry(index)">Could not load chapter. Retry</button>
+            <ChapterContent v-else :style="{ marginLeft: -page * pitch + 'px' }"
+              :book-styles="chapter.styles" :content-html="chapter.body"
+              :is-trusted-object-url="manager.isTrusted" :font-size="fontSize * zoomLevel"
+              :font-weight="fontWeight" :font-family="fontFamily" />
+          </article>
+        </div>
       </div>
     </div>
     <nav aria-label="Page navigation">
@@ -43,7 +45,7 @@ const props = defineProps({
 const emit = defineEmits(['content-scroll', 'navigate-internal']);
 const viewport = ref(null);
 const surface = ref(null);
-let turns, finishTurn;
+let turns;
 const width = ref(0), height = ref(0);
 const stride = computed(() => props.layout === 'single' ? 1 :
   width.value >= (props.layout === 'spread' ? 640 : 900) ? 2 : 1);
@@ -72,17 +74,35 @@ const label = computed(() => {
   if (a.index === b.index) return chapter(a) + (a.page + 1) + '–' + number(b);
   return chapter(a) + number(a) + '   /   ' + chapter(b) + number(b);
 });
-const firstPage = index => leaves.value.find(l => l.index === index)?.page ?? 0;
-
-function clip(index) {
-  const slot = leaves.value.findIndex(l => l.index === index);
-  const count = leaves.value.filter(l => l.index === index).length;
-  return {
-    visibility: slot < 0 ? 'hidden' : 'visible',
-    left: Math.max(0, slot) * pitch.value + pad.value + 'px',
-    width: Math.max(1, count) * pitch.value - 2 * pad.value + 'px',
-  };
-}
+// Reuse the measured chapter for its first face. Only simultaneous views
+// of different columns of that same chapter need a temporary second host.
+const preview = shallowRef(null);
+const panels = computed(() => {
+  const list = [];
+  const used = new Set();
+  function panel(leaf, slot, count, face) {
+    const index = leaf?.index;
+    const key = index == null || used.has(index) ? face : index;
+    used.add(index);
+    const style = slot < 0 ? null : {
+      left: slot * pitch.value + 'px', width: count * pitch.value + 'px',
+    };
+    list.push({ key, index, chapter: mounted.get(index), page: leaf?.page ?? 0, face, style });
+  }
+  leaves.value.forEach((leaf, slot, all) => {
+    if (!used.has(leaf.index)) panel(leaf, slot, all.filter(l => l.index === leaf.index).length);
+  });
+  if (preview.value) {
+    const { direction, pages } = preview.value;
+    const side = direction > 0 ? stride.value - 1 : 0;
+    panel(pages[side], side, 1, 'under');
+    if (stride.value === 2) panel(pages[1 - side], 1 - side, 1, 'reverse');
+    else if (props.pageTransition === 'flip') panel(leaves.value[0], 0, 1, 'reverse');
+  }
+  // Keep newly requested chapters measurable until the window is known.
+  for (const index of mounted.keys()) if (!used.has(index)) panel({ index }, -1, 1, 'measuring');
+  return list;
+});
 
 let stopped = false, frame = 0, saved = props.manager.position;
 let pending = null;
@@ -107,9 +127,11 @@ function publish(index, chapter) {
 function request(indices) {
   required = new Set(indices);
   const wanted = new Set(required);
-  for (const i of required) {
-    if (i + 1 < props.chapters.length) wanted.add(i + 1);
-    if (i > 0) wanted.add(i - 1);
+  if (!pending?.preview) {
+    for (const i of required) {
+      if (i + 1 < props.chapters.length) wanted.add(i + 1);
+      if (i > 0) wanted.add(i - 1);
+    }
   }
   for (const i of mounted.keys()) if (!required.has(i)) mounted.delete(i);
   manager.request(wanted, publish, required);
@@ -136,9 +158,6 @@ function measure(index) {
 }
 
 function schedule() {
-  // View transitions can suspend animation frames until the DOM update
-  // resolves. Vue's tick still runs and gives us the newly mounted chapter.
-  if (finishTurn && !stopped) return nextTick(render);
   if (!stopped && !frame) frame = requestAnimationFrame(render);
 }
 
@@ -153,7 +172,14 @@ function render() {
   const read = index => index === target.index ? chapter : measure(index);
   const result = pageWindow(target, stride.value, props.chapters.length, read);
   if (result.missing != null) {
-    request([target.index, result.missing]);
+    request([...keepCurrent(), target.index, result.missing]);
+    return;
+  }
+  if (pending.preview) {
+    const { direction, preview: ready } = pending;
+    pending = null;
+    preview.value = { direction, pages: result.leaves };
+    nextTick(ready);
     return;
   }
   const { index, page, count } = result.leaves[0];
@@ -169,12 +195,8 @@ function render() {
     chapterProgress: incoming?.chapterProgress ?? fraction, scrollPercentage: progress,
   };
   pending = null;
-  if (finishTurn) {
-    nextTick(finishTurn);
-    finishTurn = null;
-  }
   busy.value = false;
-  request(result.leaves.map(l => l.index));
+  request(visibleIndices());
   emit('content-scroll', { chapterIndex: index, progress });
 }
 
@@ -196,11 +218,15 @@ function pageProgress(window, direction) {
   return value;
 }
 
+// Hold both sides of a moving sheet until it lands or the reader cancels.
+const visibleIndices = () => leaves.value.map(l => l.index);
+const keepCurrent = () => pending?.preview ? visibleIndices() : [];
+
 function go(target) {
   if (stopped || !target || !props.chapters[target.index]) return;
   pending = target;
   busy.value = true;
-  if (!mounted.has(target.index)) request([target.index]);
+  if (!mounted.has(target.index)) request([...keepCurrent(), target.index]);
   schedule();
 }
 
@@ -208,12 +234,26 @@ function target(direction) {
   return direction < 0 ? previous.value : next.value;
 }
 
-function commit(direction) {
-  if (stopped || busy.value || !target(direction)) return Promise.resolve();
-  return new Promise(resolve => {
-    finishTurn = resolve;
-    go({ ...target(direction), direction });
-  });
+function stage(direction, ready) {
+  go({ ...target(direction), direction, preview: ready });
+}
+
+function finish(direction) {
+  if (stopped) return;
+  preview.value = null;
+  if (!direction) {
+    pending = null;
+    busy.value = false;
+    request(visibleIndices());
+    if (deferred) reflow();
+  } else {
+    // Read offsets only after Vue removes transforms from the measured hosts.
+    pending = { ...target(direction), direction };
+    busy.value = true;
+    if (!mounted.has(pending.index)) request([pending.index]);
+    nextTick(render);
+  }
+  deferred = false;
 }
 
 function turn(direction) {
@@ -231,8 +271,14 @@ function retry(index) {
   manager.retry(index);
 }
 
+// Image and font events may arrive while the sheet is above the current page.
+let deferred = false;
 function reflow() {
   if (stopped || !width.value) return;
+  if (preview.value || pending?.preview) {
+    deferred = true;
+    return;
+  }
   if (!pending) {
     const index = saved && props.chapters[saved.chapterIndex]?.href === saved.chapterHref
       ? saved.chapterIndex
@@ -247,10 +293,14 @@ function reflow() {
 function followLink(event) {
   const link = event.composedPath().find(node => node.localName === 'a');
   const href = link?.getAttribute('href');
+  if (busy.value) {
+    event.preventDefault();
+    return;
+  }
   if (!href) {
     // A click in the facing page marks it for a later layout change without
     // shifting the current spread or intercepting selection and links.
-    if (busy.value || leaves.value.length !== 2 || window.getSelection()?.toString()) return;
+    if (leaves.value.length !== 2 || window.getSelection()?.toString()) return;
     const x = event.clientX - surface.value.getBoundingClientRect().left;
     const leaf = leaves.value[Math.floor(x / pitch.value)];
     if (!leaf) return;
@@ -272,7 +322,7 @@ function followLink(event) {
 let observer;
 onMounted(() => {
   turns = createPageTurn(surface.value, () => props.pageTransition,
-    direction => !busy.value && !!target(direction), commit);
+    direction => !busy.value && !!target(direction), stage, finish);
   observer = new ResizeObserver(([{ contentRect }]) => {
     turns.cancel();
     width.value = Math.floor(contentRect.width);
@@ -290,8 +340,6 @@ watch(() => [props.layout, props.fontSize, props.fontWeight, props.fontFamily, p
 onBeforeUnmount(() => {
   stopped = true;
   turns?.dispose();
-  finishTurn?.();
-  finishTurn = null;
   cancelAnimationFrame(frame);
   observer?.disconnect();
   document.fonts?.removeEventListener('loadingdone', reflow);
@@ -304,8 +352,10 @@ defineExpose({ position: () => saved, scrollToChapter, turn, getContentElement: 
 .paged-viewport { flex: 1; min-width: 0; display: flex; flex-direction: column; color: var(--text-color); background: var(--background-color); }
 .page-area { flex: 1; min-height: 0; padding: 0; overflow: hidden; }
 .spread { height: 100%; margin: auto; position: relative; background: var(--epub-container-bg, white); }
-.spread[data-stride="2"]::after { content: ''; position: absolute; inset: 0 50% 0 auto; width: 1px; background: var(--border-color, #ccc); }
-article { position: absolute; top: var(--pad); height: var(--leaf-height); overflow: clip; }
+.spread[data-stride="2"]::after { content: ''; position: absolute; inset: 0 auto 0 50%; width: 28px; margin-left: -14px; pointer-events: none; background: linear-gradient(90deg, transparent, #0002 50%, transparent); }
+.leaf { position: absolute; height: 100%; }
+.measuring { visibility: hidden; width: calc(var(--leaf-width) + var(--leaf-gap)); }
+article { position: absolute; inset: var(--pad); overflow: clip; }
 .chapter-content-host { width: var(--leaf-width); }
 nav { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 44px; font-size: 13px; font-variant-numeric: tabular-nums; }
 button { color: inherit; background: transparent; border: none; cursor: pointer; min-width: 44px; height: 44px; font-size: 18px; }
