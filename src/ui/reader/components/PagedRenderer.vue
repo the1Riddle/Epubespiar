@@ -147,7 +147,9 @@ function render() {
   if (!pending || !width.value || !height.value || stopped) return;
   const chapter = measure(pending.index);
   if (!chapter) return;
-  const target = pending.location ? { ...pending, page: chapter.locate(pending.location) } : pending;
+  const incoming = pending.location;
+  const destination = incoming?.fragment && chapter.fragmentLocation?.(incoming.fragment);
+  const target = incoming ? { ...pending, page: destination?.page ?? chapter.locate(incoming) } : pending;
   const read = index => index === target.index ? chapter : measure(index);
   const result = pageWindow(target, stride.value, props.chapters.length, read);
   if (result.missing != null) {
@@ -158,13 +160,12 @@ function render() {
   const entry = props.chapters[index];
   const fraction = page / count;
   leaves.value = result.leaves;
-  const incoming = pending.location;
   const progress = incoming?.scrollPercentage ?? pageProgress(result.leaves, pending.direction);
   saved = {
     version: 3, readingMode: 'paged', layout: props.layout, chapterHref: entry.href, chapterIndex: index,
     layoutKey: incoming?.layoutKey, block: incoming?.block, blockOffset: incoming?.blockOffset,
     mediaFraction: incoming?.mediaFraction,
-    contentOffset: pending.location?.contentOffset ?? read(index).offset(page),
+    contentOffset: destination?.contentOffset ?? incoming?.contentOffset ?? read(index).offset(page),
     chapterProgress: incoming?.chapterProgress ?? fraction, scrollPercentage: progress,
   };
   pending = null;

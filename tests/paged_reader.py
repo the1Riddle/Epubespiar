@@ -1,4 +1,4 @@
-"""Run against the packaged Chromium reader, using only generated local books."""
+"""Run against the packaged reader, using only generated local books."""
 from zipfile import ZipFile
 from playwright.sync_api import expect
 from theme_browser import run
@@ -80,6 +80,14 @@ def exercise(browser, url, path):
     dest = page.get_by_text('Destination', exact=True)
     expect(dest).to_be_in_viewport()
     expect(nav).to_contain_text('Ch. 499')
+    # The destination is inside the old page. Reflow must follow the
+    # fragment itself, even when that page splits into several new ones.
+    page.set_viewport_size({'width': 420, 'height': 530})
+    expect(page.locator('.spread')).to_have_attribute('data-stride', '1')
+    expect(dest).to_be_in_viewport()
+    page.set_viewport_size({'width': 1200, 'height': 800})
+    expect(page.locator('.spread')).to_have_attribute('data-stride', '2')
+    expect(dest).to_be_in_viewport()
     back.click()
     expect(dest).not_to_be_in_viewport()
     forward.click()

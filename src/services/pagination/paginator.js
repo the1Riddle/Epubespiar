@@ -35,13 +35,24 @@ export function measureChapter(root, pitch) {
     return column(range.getBoundingClientRect());
   }
 
-  function locate({ fragment, contentOffset, chapterProgress }) {
-    if (fragment) {
-      const tree = root.getRootNode();
-      const anchor = tree.getElementById(fragment) || tree.querySelector('[name="' + CSS.escape(fragment) + '"]');
-      const rect = anchor?.getClientRects()[0];
-      if (rect) return column(rect);
+  // A link may land halfway down a column. Save the destination itself
+  // so a narrower layout or a return to scrolling keeps it in view.
+  function fragmentLocation(fragment) {
+    const tree = root.getRootNode();
+    const anchor = tree.getElementById(fragment) || tree.querySelector('[name="' + CSS.escape(fragment) + '"]');
+    if (!anchor || !root.contains(anchor)) return;
+    for (const { node, start } of contentRuns(root)) {
+      // Empty named anchors point to the following passage.
+      if (node !== anchor && !(anchor.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      range.selectNode(node);
+      const rect = range.getClientRects()[0];
+      if (rect?.height) return { page: column(rect), contentOffset: start };
     }
+    const rect = anchor.getClientRects()[0];
+    if (rect) return { page: column(rect) };
+  }
+
+  function locate({ contentOffset, chapterProgress }) {
     if (contentOffset > 0) {
       for (const { node, start, length } of contentRuns(root)) {
         if (contentOffset >= start + length) continue;
@@ -74,5 +85,5 @@ export function measureChapter(root, pitch) {
       return start + node.data.slice(0, low).replace(/\s/g, '').length;
     }
   }
-  return { count, locate, offset };
+  return { count, locate, offset, fragmentLocation };
 }

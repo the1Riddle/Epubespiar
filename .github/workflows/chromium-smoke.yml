@@ -1,4 +1,4 @@
-name: Chromium EPUB browser smoke test
+name: EPUB browser smoke tests
 
 on:
   pull_request:
@@ -31,13 +31,28 @@ jobs:
           python -m playwright install --with-deps chromium firefox
       - name: Test packaged Chromium EPUB reader against hostile XHTML
         run: python tests/browser_smoke.py
-      - name: Check upgrades, artwork, themes and bookshelf
+      - name: Check upgrades, themes and bookshelf
         run: |
           python tests/reader_upgrade.py
-          python tests/paged_reader.py
-          python tests/reading_modes.py
           python tests/theme_browser.py
           python tests/bookshelf_browser.py
+      - name: Check both reading modes and resource cleanup in Chromium and Firefox
+        run: |
+          for target in chrome firefox; do
+            export BROWSER="$target"
+            python tests/paged_reader.py
+            python tests/reading_modes.py
+            (
+              python -m http.server 18743 --bind 127.0.0.1 --directory "dist/$target" >/dev/null 2>&1 &
+              server=$!
+              trap 'kill "$server" 2>/dev/null || true' EXIT
+              export READER_URL=http://127.0.0.1:18743/reader.html
+              curl --retry 10 --retry-connrefused -fsS "$READER_URL" >/dev/null
+              python tests/continuous_reader.py
+              python tests/chapter_paths.py
+              python tests/reader_stress.py
+            )
+          done
       - name: Verify native chapter rendering in Firefox
         run: python tests/firefox_chapter.py
       - name: Test Firefox extension downloads and Vite reader UI

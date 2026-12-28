@@ -40,7 +40,7 @@ jobs:
       - name: Calculate packaged ZIP sizes
         run: |
           for target in chrome firefox; do
-            (cd "dist/$target" && zip -q -9 -r "../../epubespiar-$target.zip" .)
+            (cd "dist/$target" && 7z a -tzip -mm=Deflate -mx=9 -mpass=15 -mfb=258 -mtc=off "../../epubespiar-$target.zip" .)
             bytes=$(stat -c%s "epubespiar-$target.zip")
             echo "$target archive bytes: $bytes"
             if [ "$bytes" -gt 145000 ]; then

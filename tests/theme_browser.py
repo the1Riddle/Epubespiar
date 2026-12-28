@@ -153,7 +153,8 @@ def run(test):
     from threading import Thread
     from playwright.sync_api import sync_playwright
 
-    handler = partial(SimpleHTTPRequestHandler, directory="dist/chrome")
+    firefox = os.getenv("BROWSER") == "firefox"
+    handler = partial(SimpleHTTPRequestHandler, directory="dist/firefox" if firefox else "dist/chrome")
     with (
         TemporaryDirectory() as tmp,
         ThreadingHTTPServer(("127.0.0.1", 0), handler) as server,
@@ -162,7 +163,7 @@ def run(test):
         path = Path(tmp) / "test.epub"
         make_book(path)
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+            browser = pw.firefox.launch() if firefox else pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
             test(
                 browser, f"http://127.0.0.1:{server.server_port}/reader.html", path
             )

@@ -58,7 +58,7 @@ time and memory. No array of per-page HTML copies or whole-book page count
 is built. Object URLs belong to the chapter manager.
 
 Run `python tests/paged_reader.py` after the production build to check the
-preview in Chromium. The test uses a generated 500-chapter EPUB and checks
+packaged reader in Chromium or Firefox. The test uses a generated 500-chapter EPUB and checks
 cross-chapter navigation, late image sizing, illustration fit, fragment jumps,
 reflow, narrow viewports, bounded mounts and URL cleanup. The phase 0
 measurements below are the historical reference for continuous reading,
@@ -84,6 +84,36 @@ used a MutationObserver in the browser, alternating builds in ABBA order in
 fresh contexts. The direct mount difference was under 1% with substantial
 run-to-run variation. Neither metric measures paint time or decoded image memory.
 
+## Final regression checks
+
+The same 500-chapter continuous fixture was opened in 20 fresh Chromium
+contexts per build, alternating main (`e1bf3f2`) and the feature branch in
+ABBA order. The mount timer starts at file drop and stops when the first
+chapter heading appears in its shadow root. Heap samples follow a 400 ms
+settling interval and forced garbage collection.
+
+| Continuous reading | Main | Paged feature enabled, continuous selected |
+| --- | ---: | ---: |
+| Median first mount | 141.15 ms | 140.45 ms |
+| Observed range | 121–210.1 ms | 116.8–430.5 ms |
+| Initial chapter hosts in every run | 3 | 3 |
+| Median JS heap after GC | 10,083,170 B | 10,117,026 B |
+
+The median heap difference was 33,856 bytes (0.34%). The slowest feature
+run took substantially longer, so these samples give no assurance about
+worst-case latency. The heap figures exclude decoded graphics and native
+browser allocations.
+
+Chromium 158 and Firefox 153 passed the 100-switch handoff, full-book
+toggle, 1,000-chapter jumps, large illustrated book and 50 open/close
+cycles. Each close released the tracked object URLs and database handles.
+The fragment test follows a link and changes from a wide spread to a narrow
+page and back. The linked text must remain visible through both changes.
+
+The extension audit uses 7-Zip's standard Deflate compression for the
+145,000-byte ZIP limit. The reader reuses the manifest's 128 px icon as
+its favicon. The original 64 px asset remains in the artwork directory.
+
 ## Repeating the checks
 
 Build both revisions with `pnpm install --frozen-lockfile` and `pnpm build`.
@@ -96,11 +126,17 @@ node scripts/verify-build.mjs
 export CHROMIUM_BIN=/path/to/chromium
 export CHROMIUM="$CHROMIUM_BIN"
 export READER_URL=http://127.0.0.1:8080/reader.html
+python tests/paged_reader.py
+python tests/reading_modes.py
 python tests/continuous_reader.py
 python tests/reader_stress.py
 python tests/chapter_paths.py
 python tests/reader_upgrade.py
 ```
+
+For Firefox, serve dist/firefox instead, set `BROWSER=firefox` and rerun
+the paged, reading modes, continuous, stress and chapter paths tests.
+The paged and reading modes tests serve the matching build themselves.
 
 The upgrade test serves the local feature build itself. It checks percentage
 and version 2 restores, a simulated paged location, version 3 writes, and
