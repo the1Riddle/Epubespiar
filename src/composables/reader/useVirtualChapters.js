@@ -97,6 +97,13 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       }
       releasePassage();
     }
+    // A jump to the start supersedes the old chapter's resize delta. The
+    // ResizeObserver can run before the scroll frame selects chapter zero.
+    if (root.scrollTop === 0 && anchor > 0) {
+      anchor = 0;
+      anchorTop = documentTop(0);
+      return;
+    }
     const next = documentTop(anchor);
     const delta = next - anchorTop;
     if (Math.abs(delta) < 0.5) return;
