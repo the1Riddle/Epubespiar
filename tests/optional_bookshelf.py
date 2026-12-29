@@ -18,6 +18,14 @@ def set_auto_add(page, enabled):
     page.get_by_label("Close settings").click()
 
 
+def drop(page, data):
+    page.locator(".epub-reader").evaluate("""(el, bytes) => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File([new Uint8Array(bytes)], "dropped.epub", {type: "application/epub+zip"}));
+        el.dispatchEvent(new DragEvent("drop", {dataTransfer, bubbles: true, cancelable: true}));
+    }""", list(data))
+
+
 def exercise(browser, folder):
     url = os.getenv("READER_URL", "http://localhost:8080")
     book = folder / "first.epub"
@@ -41,11 +49,7 @@ def exercise(browser, folder):
     set_auto_add(page, False)
     expect(add).to_have_count(0)
     page.reload()
-    page.locator(".epub-reader").evaluate("""(el, bytes) => {
-        const dataTransfer = new DataTransfer();
-        dataTransfer.items.add(new File([new Uint8Array(bytes)], "dropped.epub", {type: "application/epub+zip"}));
-        el.dispatchEvent(new DragEvent("drop", {dataTransfer, bubbles: true, cancelable: true}));
-    }""", list(second.read_bytes()))
+    drop(page, second.read_bytes())
     expect(add).to_be_visible()
     page.keyboard.press("Control+End")
     root.wait_for(state="detached")
@@ -64,6 +68,12 @@ def exercise(browser, folder):
     before = root.evaluate("el => el.scrollTop")
     original = root.element_handle()
 
+    # Failed replacements must leave the current preview and renderer intact.
+    drop(page, b"broken EPUB")
+    expect(page.get_by_role("status")).to_contain_text("central directory")
+    assert original.evaluate("el => el === document.querySelector('#book-content')")
+    assert root.evaluate("el => el.scrollTop") == before
+
     # Changing the preference in another tab must not silently save this book.
     other = context.new_page()
     other.goto(url)
@@ -77,11 +87,24 @@ def exercise(browser, folder):
     expect(titles).to_have_count(0)
     page.keyboard.press("Control+Home")
 
+    # Preview the same file at a different position in a second tab.
+    other.locator("#epub-upload").set_input_files(book)
+    other_add = other.get_by_title("Add to bookshelf", exact=True)
+    expect(other_add).to_be_visible()
+    expect(other.locator(".page-indicator")).to_have_text("1 of 100%")
+
+    # Simulate a tab that misses the library broadcast and still offers Save.
+    stale = context.new_page()
+    stale.add_init_script("window.BroadcastChannel = undefined")
+    stale.goto(url)
+    stale.locator("#epub-upload").set_input_files(book)
+    expect(stale.locator(".page-indicator")).to_have_text("1 of 100%")
+
     # A failed write keeps the preview open and retryable.
     page.evaluate("""() => {
-        const put = IDBObjectStore.prototype.put;
-        IDBObjectStore.prototype.put = function(...args) {
-            IDBObjectStore.prototype.put = put;
+        const insert = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function(...args) {
+            IDBObjectStore.prototype.add = insert;
             throw new DOMException('Test quota', 'QuotaExceededError');
         };
     }""")
@@ -95,6 +118,23 @@ def exercise(browser, folder):
     assert root.evaluate("el => el.scrollTop") == before
     page.wait_for_function("""() => Object.values(JSON.parse(localStorage.local_readerReadingPositions || '{}'))
         .some(p => p.scrollPercentage === 46)""")
+    # Another tab's save must hide the button without adopting its scroll offset.
+    expect(other_add).to_have_count(0)
+    expect(other.locator(".page-indicator")).to_have_text("1 of 100%")
+    other.keyboard.press("Control+End")
+    other.locator("#book-content").wait_for(state="detached")
+    expect(other.locator(".book-title")).to_have_text(["First"])
+
+    stale.get_by_title("Add to bookshelf", exact=True).click()
+    expect(stale.get_by_role("status")).to_contain_text("already on the bookshelf")
+    expect(stale.get_by_title("Add to bookshelf", exact=True)).to_have_count(0)
+    stale.close()
+
+    # Also exercise the saved path, where remounting would overwrite the bookmark.
+    drop(page, b"broken EPUB")
+    expect(page.get_by_role("status")).to_contain_text("central directory")
+    assert original.evaluate("el => el === document.querySelector('#book-content')")
+    assert root.evaluate("el => el.scrollTop") == before
     page.reload()
     expect(titles).to_have_text(["First"])
     page.locator(".book-info").click()
@@ -133,6 +173,40 @@ def exercise(browser, folder):
     context.close()
 
 
+def retry_position(browser, folder):
+    page = browser.new_page()
+    page.goto(os.getenv("READER_URL", "http://localhost:8080"))
+    set_auto_add(page, False)
+    page.locator("#epub-upload").set_input_files(folder / "first.epub")
+    progress = page.locator(".page-indicator")
+    expect(progress).to_have_text("1 of 100%")
+    page.wait_for_function("document.querySelector('#book-content').scrollHeight > 3000")
+    page.locator("#book-content").evaluate("el => el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.46")
+    expect(progress).to_have_text("46 of 100%")
+    page.evaluate("""() => {
+        const write = Storage.prototype.setItem;
+        window.restoreWrites = () => { Storage.prototype.setItem = write; };
+        Storage.prototype.setItem = function(key, value) {
+            if (key === 'local_readerReadingPositions') throw new DOMException('Test quota', 'QuotaExceededError');
+            return write.call(this, key, value);
+        };
+    }""")
+    add = page.get_by_title("Add to bookshelf", exact=True)
+    add.click()
+    expect(page.get_by_role("alert")).to_contain_text("reading position")
+    expect(page.get_by_text("Added to bookshelf", exact=True)).to_have_count(0)
+    expect(add).to_have_count(0)
+    assert page.evaluate("!localStorage.local_readerReadingPositions")
+    page.evaluate("window.restoreWrites()")
+    page.get_by_role("button", name="Retry", exact=True).click()
+    expect(page.get_by_role("alert")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".book-title")).to_have_text(["First"])
+    page.locator(".book-info").click()
+    expect(progress).to_have_text("46 of 100%")
+    page.close()
+
+
 def online_preview(browser, folder):
     url = os.getenv("READER_URL", "http://localhost:8080")
     book = folder / "online.epub"
@@ -166,6 +240,7 @@ if __name__ == "__main__":
         browser = (pw.firefox.launch() if os.getenv("BROWSER") == "firefox"
                    else pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN")))
         exercise(browser, Path(tmp))
+        retry_position(browser, Path(tmp))
         online_preview(browser, Path(tmp))
         print("Temporary reading, manual saving, explicit imports and online previews passed")
         browser.close()

@@ -18,7 +18,8 @@ function observeActivity(downloads, id) {
   });
 }
 
-export async function saveOpenBook({ file, title, bookId, collectionId }) {
+export async function saveOpenBook(book) {
+  const { file, title, bookId } = book;
   const filename = epubFilename(file.name && file.name !== "downloaded.epub" ? file.name : title);
   const blob = file.type === "application/epub+zip" ? file : file.slice(0, file.size, "application/epub+zip");
   const url = URL.createObjectURL(blob);
@@ -34,13 +35,15 @@ export async function saveOpenBook({ file, title, bookId, collectionId }) {
   // Modern Firefox and Chromium expose promise-based downloads in reader pages.
   const { downloads } = globalThis.browser ?? globalThis.chrome;
   let id;
-  const release = () => {
+  const release = state => {
+    if (state === "complete") book.exportedAt ??= Date.now();
+    book.pending.delete(id);
     downloads.onChanged.removeListener(onChanged);
     downloads.onErased.removeListener(onErased);
     URL.revokeObjectURL(url);
   };
   const onChanged = delta => {
-    if (delta.id === id && ["complete", "interrupted"].includes(delta.state?.current)) release();
+    if (delta.id === id && ["complete", "interrupted"].includes(delta.state?.current)) release(delta.state.current);
   };
   const onErased = erased => { if (erased === id) release(); };
   try {
@@ -49,15 +52,16 @@ export async function saveOpenBook({ file, title, bookId, collectionId }) {
     URL.revokeObjectURL(url);
     throw error;
   }
-  // A temporary preview can be downloaded without a library record.
-  if (collectionId) trackOnlineBookDownload(id, bookId, collectionId);
+  // Keep preview downloads in memory until the user adds this book.
+  if (book.collectionId) trackOnlineBookDownload(id, bookId, book.collectionId);
+  else book.pending.add(id);
   downloads.onChanged.addListener(onChanged);
   downloads.onErased.addListener(onErased);
   // A small local file may already have finished before registration.
   const [item] = await downloads.search({ id });
   if (!item || item.state !== "in_progress") {
-    release();
-    if (collectionId) await settleOnlineBookDownload(id, item?.state ?? "erased");
+    release(item?.state);
+    if (book.collectionId) await settleOnlineBookDownload(id, item?.state ?? "erased");
   }
   return observeActivity(downloads, id);
 }

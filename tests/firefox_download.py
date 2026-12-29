@@ -152,6 +152,23 @@ def main():
             assert [b.text for b in driver.find_elements(By.CSS_SELECTOR, ".book-title")] == ["Security fixture"]
             print("PASS: temporary interception downloads original bytes without adding a book")
 
+            # Saving a completed download should never put it back in Online Books.
+            driver.find_element(By.CSS_SELECTOR, '.bookshelf-header [title="Close"]').click()
+            wait.until(conditions.invisibility_of_element_located((By.CSS_SELECTOR, ".bookshelf-backdrop")))
+            driver.find_element(*add).click()
+            wait.until(conditions.text_to_be_present_in_element((By.CSS_SELECTOR, '[role="status"]'), "Added to bookshelf"))
+            assert driver.execute_script("""
+              return !JSON.parse(localStorage.epub_reader_collections)
+                .find(c => c.name === 'Online Books').bookIds.length;
+            """)
+            driver.get(f"moz-extension://{uuid}/reader.html")
+            title = (By.XPATH, "//*[contains(@class,'book-title') and normalize-space()='Temporary download']")
+            wait.until(conditions.element_to_be_clickable(title)).click()
+            wait.until(conditions.visibility_of_element_located((By.CSS_SELECTOR, ".chapter-content-host")))
+            assert not driver.find_elements(*save)
+            assert not driver.find_elements(*add)
+            print("PASS: exported preview stays out of Online Books after saving and reopening")
+
             driver.get("http://localhost:8080/")
             wait.until(conditions.presence_of_element_located((By.CSS_SELECTOR, "input[type=file]"))).send_keys(str(source))
             wait.until(conditions.visibility_of_element_located((By.CSS_SELECTOR, ".chapter-content-host")))
