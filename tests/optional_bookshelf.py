@@ -53,6 +53,12 @@ def exercise(browser, folder):
     picker.set_input_files(book)
     expect(add).to_be_visible()
     page.get_by_text("Line 249", exact=True).wait_for()
+    # Text can be mounted a frame before the reader measures its scroll range.
+    expect(page.locator(".page-indicator")).to_have_text("1 of 100%")
+    page.wait_for_function("""() => {
+        const root = document.querySelector('#book-content');
+        return root.scrollHeight > root.clientHeight;
+    }""")
     root.evaluate("el => el.scrollTop = (el.scrollHeight - el.clientHeight) * 0.46")
     expect(page.locator(".page-indicator")).to_have_text("46 of 100%")
     before = root.evaluate("el => el.scrollTop")
