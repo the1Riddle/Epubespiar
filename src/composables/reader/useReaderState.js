@@ -15,6 +15,7 @@ export function useReaderState() {
   const spineItems = ref([]);
   const currentChapter = ref(null);
   const downloadableBook = shallowRef(null);
+  const temporaryBook = shallowRef(null);
   const currentEpubUrl = ref(null);
   const onlineLoadError = ref("");
   const currentBookKey = ref(null);
@@ -33,6 +34,7 @@ export function useReaderState() {
     manager.value?.dispose();
     manager.value = null;
     downloadableBook.value = null;
+    temporaryBook.value = null;
     chapters.value = [];
     tableOfContents.value = [];
     spineItems.value = [];
@@ -54,6 +56,7 @@ export function useReaderState() {
     spineItems,
     currentChapter,
     downloadableBook,
+    temporaryBook,
     currentEpubUrl,
     onlineLoadError,
     currentBookKey,

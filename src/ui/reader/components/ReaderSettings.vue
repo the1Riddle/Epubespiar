@@ -6,7 +6,7 @@
       aria-labelledby="reader-settings-title"
       @close="emit('close')"
       @cancel.prevent
-      @click="closeOnBackdrop"
+      @click.self="closeOnBackdrop"
       @keydown.stop
       @keyup.stop
       @touchstart.stop
@@ -17,7 +17,7 @@
         <header class="settings-header">
           <h2 id="reader-settings-title">Reader Settings</h2>
           <button
-            @click="dialog.close()"
+            @click="emit('close')"
             class="close-button"
             autofocus
             aria-label="Close settings"
@@ -213,6 +213,14 @@
               </label>
               <label class="switch-row">
                 <span>
+                  <strong>Auto-add to bookshelf</strong>
+                  <small>Save new books when you open them. When off, use Add to bookshelf to keep a book and your place.</small>
+                </span>
+                <input type="checkbox" v-model="autoAddToBookshelf" role="switch" />
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+              <label class="switch-row">
+                <span>
                   <strong>Toolbar zoom &amp; font controls</strong>
                   <small>Keep reading adjustments within easy reach.</small>
                 </span>
@@ -252,6 +260,7 @@ const fontFamily = defineModel('fontFamily', {
   default: 'default',
 });
 const fullBook = defineModel('fullBook', { type: Boolean });
+const autoAddToBookshelf = defineModel('autoAddToBookshelf', { type: Boolean, required: true });
 const showInlineControls = defineModel('showInlineControls', {
   type: Boolean,
   default: true,
@@ -342,15 +351,12 @@ let previousFocus;
 const closeOnBackdrop = event => {
   const bounds = dialog.value.getBoundingClientRect();
   if (
-    event.target === dialog.value &&
-    (
-      event.clientX < bounds.left ||
-      event.clientX > bounds.right ||
-      event.clientY < bounds.top ||
-      event.clientY > bounds.bottom
-    )
+    event.clientX < bounds.left ||
+    event.clientX > bounds.right ||
+    event.clientY < bounds.top ||
+    event.clientY > bounds.bottom
   ) {
-    dialog.value.close();
+    emit('close');
   }
 };
 

@@ -35,7 +35,7 @@ export default function useBookStorage() {
     });
   };
 
-  const saveBook = async (bookData) => {
+  const saveBook = async (bookData, { insertOnly = false } = {}) => {
     const db = await openDatabase();
     try {
       const transaction = db.transaction([STORE_NAME], "readwrite");
@@ -81,7 +81,7 @@ export default function useBookStorage() {
       };
 
       return await new Promise((resolve, reject) => {
-        const request = store.put(bookRecord);
+        const request = insertOnly ? store.add(bookRecord) : store.put(bookRecord);
 
         transaction.oncomplete = () => {
           resolve(bookRecord.id);
@@ -92,7 +92,7 @@ export default function useBookStorage() {
         };
       });
     } catch (error) {
-      console.error("Error saving book:", error);
+      if (!insertOnly || error.name !== "ConstraintError") console.error("Error saving book:", error);
       throw error;
     } finally {
       db.close();

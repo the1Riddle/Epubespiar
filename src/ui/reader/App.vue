@@ -9,7 +9,8 @@
   />
 
   <div
-    v-else
+    v-if="!isLoadingBook || isBookLoaded"
+    :inert="isLoadingBook"
     class="epub-reader"
     @dragover.prevent="handleDragEnter"
     @dragenter.prevent="handleDragEnter"
@@ -22,6 +23,9 @@
       :totalPages="totalPages"
       :isBookLoaded="isBookLoaded"
       :can-download="!!downloadableBook"
+      :can-add-to-bookshelf="!autoAddToBookshelf && !!temporaryBook && !temporaryBook.savedElsewhere"
+      :saving-book="savingBook"
+      @add-to-bookshelf="saveTemporaryBook"
       :fontSize="fontSize"
       :zoomLevel="zoomLevel"
       :showInlineControls="showInlineControls"
@@ -42,7 +46,15 @@
       :download-delayed="downloadDelayed"
     />
 
-    <bookshelf-sidebar :isOpen="bookshelfOpen" :books="shelfBooks" :isBookLoaded="isBookLoaded" @close="bookshelfOpen = false" @file-upload="file => loadEpub(file)" @book-select="openShelfBook" @book-deleted="onBookDeleted" />
+    <bookshelf-sidebar :isOpen="bookshelfOpen" :books="shelfBooks" :isBookLoaded="isBookLoaded"
+      @close="bookshelfOpen = false" @file-upload="file => loadEpub(file, { importToShelf: true })"
+      @book-select="openShelfBook" @book-deleted="onBookDeleted" />
+    <div v-if="failedPosition" class="reader-notice" role="alert">
+      Book saved, but your reading position could not be saved.
+      <button type="button" @click="retryPosition">Retry</button>
+      <button type="button" @click="failedPosition = null">Dismiss</button>
+    </div>
+    <div v-else-if="notice" class="reader-notice" role="status">{{ notice.message }}</div>
     <div class="main-content">
       <div
         v-if="!isBookLoaded && onlineLoadError && currentEpubUrl"
@@ -73,7 +85,7 @@
       />
 
       <epub-renderer
-        :key="currentBookKey"
+        :key="temporaryBook?.id ?? currentBookKey"
         ref="bookContent"
         :isLoading="false"
         :isBookLoaded="isBookLoaded"
@@ -87,7 +99,8 @@
         @navigate-internal="handleInternalNavigation"
       />
     </div>
-    <reader-settings v-if="settingsOpen && isBookLoaded" @close="settingsOpen = false"
+    <reader-settings v-if="settingsOpen" @close="settingsOpen = false"
+      v-model:autoAddToBookshelf="autoAddToBookshelf"
       v-model:fontSize="fontSize" v-model:zoomLevel="zoomLevel"
       v-model:fontWeight="fontWeight" v-model:fontFamily="fontFamily"
       v-model:fullBook="fullBook" v-model:showInlineControls="showInlineControls" />
@@ -122,7 +135,8 @@ export default {
     LoadingPage, ReaderSettings
   },
   setup() {
-    const { addNotification } = useNotification();
+    const { addNotification, notifications } = useNotification();
+    const notice = computed(() => notifications.value.at(-1));
     const readerState = useReaderState();
     const fullBook = ref(false);
     const settingsOpen = ref(false);
@@ -134,7 +148,7 @@ export default {
       sidebarOpen, currentPage, totalPages, zoomLevel,
       fontSize, fontWeight, fontFamily, showInlineControls, settingsReady, bookContent, tableOfContents,
       chapters, spineItems, currentChapter, downloadableBook, currentEpubUrl, onlineLoadError,
-      currentBookKey, isDragging, isLoadingBook,
+      currentBookKey, temporaryBook, autoAddToBookshelf, isDragging, isLoadingBook,
       loadingTitle, loadingMessage, loadingSubtitle,
       showLoadingProgress, loadingProgress, isBookLoaded,
       manager, resetReaderState
@@ -154,7 +168,6 @@ export default {
 
     const readingPosition = useReadingPosition({
       currentBookKey,
-      chapters,
       bookContent
     });
 
@@ -185,9 +198,20 @@ export default {
     if (shelfChannel) {
       shelfChannel.onmessage = () => {
         shelfDirty = true;
+        syncPreview();
         if (bookshelfOpen.value) refreshShelf();
       };
     }
+    // Leave the other tab's reading position untouched, even on close.
+    const syncPreview = async () => {
+      const preview = temporaryBook.value;
+      if (!preview) return;
+      try {
+        preview.savedElsewhere = await storage.hasBook(preview.id);
+      } catch {
+        // An insert-only save still protects a book added in another tab.
+      }
+    };
     const openLibrary = () => {
       bookshelfOpen.value = true;
       sidebarOpen.value = false;
@@ -206,13 +230,15 @@ export default {
     };
     const loader = useBookLoader({
       onSaved: shelfChanged,
-      onOpened: () => {
+      onOpened: saved => {
         bookshelfOpen.value = false;
         // Opening a saved book also changes lastOpened and the Recents order.
-        shelfChanged();
+        if (saved) shelfChanged();
       },
       persistReadingPosition: readingPosition.persistReadingPosition,
+      flushReadingPosition: readingPosition.dispose,
       refs: {
+        autoAddToBookshelf, settingsReady, temporaryBook, bookContent,
         isLoadingBook, loadingTitle, loadingMessage,
         loadingSubtitle, showLoadingProgress, downloadableBook, currentEpubUrl,
         currentBookKey, chapters, tableOfContents,
@@ -220,8 +246,7 @@ export default {
       },
       addNotification,
       resetReaderState,
-      manager,
-      restoreReadingPosition: readingPosition.restoreReadingPosition
+      manager
     });
 
     const interactions = useReaderInteractions({
@@ -256,6 +281,8 @@ export default {
     };
 
     const onBookDeleted = id => {
+      if (temporaryBook.value?.id === id) temporaryBook.value.savedElsewhere = false;
+      if (readingPosition.failedPosition.value?.bookId === id) readingPosition.failedPosition.value = null;
       if (currentBookKey.value === id) {
         currentBookKey.value = null;
         handleCloseBook();
@@ -359,7 +386,7 @@ export default {
       },
       actions: {
         openSettings: {
-          enabled: () => isBookLoaded.value && !bookshelfOpen.value,
+          enabled: () => !bookshelfOpen.value,
           allowWhenTyping: () => settingsOpen.value,
           run: toggleSettings
         },
@@ -437,6 +464,10 @@ export default {
 
     return {
       headerToolbar,
+      notice, temporaryBook, autoAddToBookshelf,
+      failedPosition: readingPosition.failedPosition,
+      retryPosition: readingPosition.retryPosition,
+      saveTemporaryBook: loader.saveTemporaryBook, savingBook: loader.savingBook,
       bookshelfOpen, shelfBooks, toggleBookshelf, toggleSettings, openShelfBook, onBookDeleted,
       sidebarOpen, currentPage, totalPages,
       settingsOpen, fontWeight, fontFamily, showInlineControls, currentChapterTitle,
@@ -474,6 +505,24 @@ export default {
   overflow: hidden;
 }
 
+.reader-notice {
+  position: absolute;
+  top: 48px;
+  right: 12px;
+  max-width: min(360px, 80vw);
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--toolbar-bg-color);
+  color: var(--text-color);
+  z-index: 60;
+  pointer-events: none;
+}
+
+.reader-notice button {
+  pointer-events: auto;
+  cursor: pointer;
+}
 
 .online-load-recovery {
   position: absolute;

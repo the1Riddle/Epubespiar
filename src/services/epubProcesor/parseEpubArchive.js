@@ -125,7 +125,7 @@ export async function parseEpubArchive(arrayBuffer) {
       }))
     : parsedToc;
 
-  let cover = null;
+  // Only a bookshelf write needs a base64 copy of the cover.
   const declared =
     manifestItems.find((item) =>
       item.properties.split(" ").includes("cover-image"),
@@ -137,15 +137,15 @@ export async function parseEpubArchive(arrayBuffer) {
     declared,
     ...manifestItems.filter((item) => item.mediaType.startsWith("image/")),
   ].filter(Boolean);
-  for (const item of candidates) {
-    const entry = zip.file(resolveArchivePath(opfBasePath, item.href, zip.files));
-    if (!entry) continue;
-    cover =
-      "data:" + item.mediaType + ";base64," + (await entry.async("base64"));
-    break;
+  async function readCover() {
+    for (const item of candidates) {
+      const entry = zip.file(resolveArchivePath(opfBasePath, item.href, zip.files));
+      if (entry) return "data:" + item.mediaType + ";base64," + (await entry.async("base64"));
+    }
+    return null;
   }
   return {
-    cover,
+    readCover,
     metadata,
     sidebarToc,
     chapterEntries,
