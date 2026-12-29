@@ -1,6 +1,12 @@
 # EPUB download handoff and preview recovery
 
-## Browser download UX
+## Opening a download
+
+**Auto-open EPUBs** is off by default. With the setting on, the extension checks the HTTPS path, final filename and EPUB MIME type. It checks again when the filename arrives late. A text file such as `notes.epub.txt` stays in the browser.
+
+The original transfer continues while the reader loads. Only the matching reader tab can confirm a successful open. If the original is still transferring at that point, the extension can cancel it. A file already on disk counts as exported, so the reader does not offer a duplicate export. Pausing a non-resumable transfer can interrupt it permanently.
+
+## Saving an online copy
 
 After an HTTPS download is intercepted and its book opens, **Download EPUB** exports the same parsed File through
 the browser downloads API. The suggested filename uses the EPUB filename from the
@@ -50,11 +56,7 @@ If an intercepted preview still fails, the reader keeps the source URL and
 offers **Retry preview** and **Download with browser**. This avoids a mandatory
 page reload and lets users attempt the normal download route.
 
-**Important limitation:** after interception cancels the original download,
-a one-time or expired server URL may no longer be reusable. The recovery
-controls cannot restore credentials or an already invalidated link. The
-interceptor does open the reader tab *before* cancelling the original transfer,
-so tab-creation failures no longer destroy an otherwise valid download.
+**Check Downloads before retrying.** A one-use URL may fail on the second request even though the original browser download succeeded. Preview failure leaves that transfer alone. The recovery button requests the URL again and cannot renew an expired link.
 
 ## EPUB archive validation
 
@@ -63,7 +65,7 @@ The reader checks declared response sizes and counts streamed bytes before parsi
 JSZip handles ZIP parsing. Expanded sizes and entry counts are unrestricted,
 so small compressed books can still exhaust memory during extraction.
 
-Online Books contains intercepted books awaiting export. Reopen one from the
+The name **Online Books** is reserved for intercepted books awaiting export. Reopen one from the
 shelf to save the stored bytes without contacting the source. A completed export
 keeps the book in All Books and preserves its reading position. Local imports
 also appear in All Books. Recently Opened shows the last 14 books on desktop
@@ -82,6 +84,6 @@ or 4 on mobile, regardless of how long ago they were opened.
 - [ ] Open the previously rejected EPUB using a real browser build
 - [ ] Compare the compressed ZIP budgets for both browser packages
 
-Unit coverage is in `tests/security-regression.test.mjs` and
+The listener tests in `tests/readiness-downloads.mjs` cover event ordering. Installed Firefox tests in `tests/firefox_download.py` cover interrupted, one-use and completed downloads. Additional unit coverage is in `tests/security-regression.test.mjs` and
 `tests/download-regression.test.mjs`. The extension's Chromium smoke workflow
 continues to cover reader rendering and EPUB asset sanitization.

@@ -1,7 +1,6 @@
 import browser from "webextension-polyfill";
 import { canLoadLocalFileFromReader, isAuthorizedReaderDownload } from "./downloadPolicy.js";
 
-
 // Rate limiting configuration
 const RATE_LIMIT = {
   windowMs: 15 * 60 * 1000,
@@ -30,30 +29,17 @@ function isSafeSupportedUrl(url) {
   }
 }
 
-function isLikelyEpubUrl(url) {
-  if (!isSafeSupportedUrl(url)) {
-    return false;
-  }
+function isEpubName(name) {
+  return /\.epub$/i.test(name);
+}
 
+function isValidEpubUrl(url) {
+  if (!isSafeSupportedUrl(url)) return false;
   try {
-    const urlObj = new URL(url);
-    const combined = `${decodeURIComponent(urlObj.pathname)}${decodeURIComponent(urlObj.search || '')}`.toLowerCase();
-    return /\.epub($|[./?&#_-])/i.test(combined);
+    return isEpubName(decodeURIComponent(new URL(url).pathname));
   } catch {
     return false;
   }
-}
-
-function isLikelyEpubFilename(filename = '') {
-  if (!filename) {
-    return false;
-  }
-  return /\.epub($|\.)/i.test(filename.toLowerCase());
-}
-
-// Validate EPUB URL
-function isValidEpubUrl(url) {
-  return isLikelyEpubUrl(url);
 }
 
 // Check rate limit
@@ -143,7 +129,7 @@ async function handlePotentialEpubDownload(downloadItem) {
   examiningDownloads.add(downloadItem.id);
   try {
     const urlObj = new URL(downloadItem.url);
-    const isFileEpub = urlObj.protocol === 'file:' && isLikelyEpubUrl(downloadItem.url);
+    const isFileEpub = urlObj.protocol === 'file:' && isValidEpubUrl(downloadItem.url);
 
     if (isFileEpub) {
       // Firefox extension pages cannot fetch file:// URLs (Bugzilla 2085199).
@@ -169,31 +155,41 @@ async function handlePotentialEpubDownload(downloadItem) {
       return;
     }
 
-    const result = await browser.storage.local.get('interceptDownloads');
-    const interceptEnabled = result.interceptDownloads === true;
+    // Classify before the first await. An initially opaque download must not
+    // block a concurrent onChanged event that supplies its filename or MIME.
+    if (!isEpubName(downloadItem.filename) && !isValidEpubUrl(downloadItem.url) &&
+        downloadItem.mime?.toLowerCase() !== 'application/epub+zip') return;
+    const settings = await browser.storage.local.get('interceptDownloads');
+    if (settings.interceptDownloads !== true) return;
 
-    if (!interceptEnabled) {
-      return;
-    }
-
-    const mimeType = (downloadItem.mime || '').toLowerCase();
-    const isEpubByUrl = isLikelyEpubUrl(downloadItem.url);
-    const isEpubByFilename = isLikelyEpubFilename(downloadItem.filename);
-    const isEpubByMime = mimeType === 'application/epub+zip';
-
-    if (isEpubByUrl || isEpubByFilename || isEpubByMime) {
-      processedDownloads.add(downloadItem.id);
-      // Create the reader before cancelling the original transfer. A tab
-      // creation failure must not destroy the user's intended download.
-      await openReaderTab(downloadItem.url, { allowSafeNonEpubUrl: true, interceptedHttps: true });
-      await browser.downloads.cancel(downloadItem.id);
-      await browser.downloads.erase({ id: downloadItem.id });
-    }
+    processedDownloads.add(downloadItem.id);
+    const tab = await openReaderTab(downloadItem.url, { allowSafeNonEpubUrl: true, interceptedHttps: true });
+    // Even a pause can permanently interrupt a non-resumable download.
+    // Leave it alone until this particular reader has a working copy.
+    readerDownloads.set(tab.id, downloadItem.id);
   } catch (error) {
     console.error('Error processing potential EPUB download:', error);
   } finally {
     examiningDownloads.delete(downloadItem.id);
   }
+}
+
+const readerDownloads = new Map();
+browser.tabs.onRemoved.addListener(tabId => readerDownloads.delete(tabId));
+
+async function finishInterception(tabId, url) {
+  const id = readerDownloads.get(tabId);
+  if (id === undefined) return;
+  readerDownloads.delete(tabId);
+  let [item] = await browser.downloads.search({ id });
+  if (item?.url !== url) return;
+  if (item.state === 'in_progress' && !item.paused) {
+    await browser.downloads.cancel(id);
+    [item] = await browser.downloads.search({ id });
+    if (item?.state === 'interrupted') await browser.downloads.erase({ id });
+  }
+  // Fast transfers may have reached disk before the book opened.
+  if (item?.state === 'complete' && item.exists) return id;
 }
 
 // Intercept downloads with toggle support
@@ -273,7 +269,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
       } else {
         reject(new Error('Invalid EPUB URL'));
       }
-    } else if (message.type === 'ALLOW_DOWNLOAD') {
+    } else if (message.type === 'ALLOW_DOWNLOAD' || message.type === 'PREVIEW_OPENED') {
       // Only an actual reader page may download its own original source URL.
       // Many EPUB downloads use opaque /download/<id> endpoints without .epub.
       if (!isAuthorizedReaderDownload({
@@ -283,6 +279,10 @@ browser.runtime.onMessage.addListener((message, sender) => {
         readerUrl: browser.runtime.getURL('reader.html'),
       })) {
         reject(new Error('Unauthorized EPUB download request'));
+        return;
+      }
+      if (message.type === 'PREVIEW_OPENED') {
+        resolve(finishInterception(sender.tab?.id, message.url));
         return;
       }
       const now = Date.now();
@@ -305,4 +305,3 @@ browser.runtime.onMessage.addListener((message, sender) => {
     }
   });
 });
-

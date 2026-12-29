@@ -7,11 +7,13 @@ export function useReaderInteractions({
   currentPage,
   isDragging,
 }) {
-  const handleContentScroll = ({ progress, chapterIndex }) => {
+  const handleContentScroll = ({ progress, chapterIndex, moved }) => {
     currentPage.value = Number.isFinite(progress) ? Math.round(progress) : 0;
-    if (chapterIndex >= 0 && chapters.value[chapterIndex])
-      currentChapter.value = chapters.value[chapterIndex].href;
-    schedulePersistReadingPosition();
+    // The scroll event following a fragment jump reports only the spine file.
+    const href = chapters.value[chapterIndex]?.href;
+    if (href && href !== currentChapter.value?.split("#", 1)[0])
+      currentChapter.value = href;
+    if (moved) schedulePersistReadingPosition();
   };
 
   const handleDragEnter = (event) => {

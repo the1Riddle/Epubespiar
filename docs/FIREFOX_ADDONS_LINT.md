@@ -17,15 +17,17 @@ the CI gate is what verifies and classifies them.
 
 ## Firefox add-on ID
 
-The Firefox manifest reads `FIREFOX_MANIFEST_EXT_ID` from the environment when
-the build generates `dist/firefox/manifest.json`. GitHub Actions passes the
-existing secret `FIREFOX_MANIFEST_EXT_ID` to the build step. The workflow
-stops with an explicit error if the secret is unavailable; it does not use a
-fake ID or silently allow the MV3 add-on ID validation error.
+The build reads `FIREFOX_MANIFEST_EXT_ID` when generating the manifest. The extension audit uses the configured secret when available. Fork PRs and test jobs without that secret use `Epubespiar@temporary`. A temporary ID is for testing only. Build release packages with the registered ID to keep the installed extension’s identity and data.
 
-To reproduce locally, provide the actual ID through your existing environment
-configuration, then build the extension and run the linter. Do not commit a
-private environment file or expose a secret's value in job logs.
+To reproduce the CI test build locally on Linux or macOS, run the following before the lint commands above.
+
+```sh
+FIREFOX_MANIFEST_EXT_ID=Epubespiar@temporary pnpm build
+node scripts/verify-build.mjs
+(cd dist/firefox && zip -q -9 -r -FS ../../epubespiar-firefox.zip .)
+```
+
+The verifier rejects a missing Firefox ID. Keep private environment files and secret values out of Git and build logs.
 
 ## Warning policy
 
@@ -34,7 +36,7 @@ private environment file or expose a secret's value in job logs.
 - **Every linter error fails CI.**
 - **Every unexpected warning fails CI.**
 - The gate accepts one Vue static-template warning in
-  `src/helper-plugin-vue_export-helper.js` after checking the diagnostic code,
+  `src/vue.js` after checking the diagnostic code,
   message, location and surrounding generated instructions.
 - Every warning in the reader bundle fails CI.
 - Notices are informational. Invalid reports and failed linter runs fail CI.

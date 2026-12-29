@@ -1,9 +1,3 @@
-# Epub Https
+# HTTPS EPUB loading
 
-In this extension we have a functionality where:
-
-> when a user toggles on `"Intercept Epubs"`, the extension would try and display the epub book \
-> from epub book url through intercepting the download.
-
-
-Thus in this directory we would have services to help us achieve this goal.
+The reader fetches remote EPUBs with bounded retries and a 100 MiB input limit. The background script handles download events separately. See [download handoff and recovery](../../../docs/DOWNLOAD_RECOVERY.md) for the relationship between automatic opening, previews and exports.

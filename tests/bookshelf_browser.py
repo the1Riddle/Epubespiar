@@ -22,6 +22,7 @@ def exercise(browser, url, path):
             return pixels.apply(this, args);
         };
     """)
+    make_book(path, paragraphs="".join(f"<p>Line {i}</p>" for i in range(220)))
     page.goto(url)
     page.locator('input[type=file]').first.set_input_files(path)
     page.get_by_text("Publisher colours").wait_for()
@@ -41,6 +42,34 @@ def exercise(browser, url, path):
     other = context.new_page()
     other.goto(url)
     expect(other.locator(".book-title")).to_have_text(["Theme test"])
+
+    # A new collection must never be silently hidden by the system collection.
+    page.locator(".new-collection-button").click()
+    name = page.locator(".collection-name-input")
+    name.fill(" Online Books ")
+    name.press("Enter")
+    expect(page.get_by_role("alert")).to_contain_text("reserved")
+    expect(page.locator(".collection-item").filter(has_text="Online Books")).to_have_count(0)
+    name.fill("Travel")
+    name.press("Enter")
+    page.get_by_text("All Books", exact=True).click()
+    page.locator(".book-card").hover()
+    page.get_by_title("Add to collection").click()
+    expect(page.locator(".collection-selection-item").filter(has_text="Travel")).to_be_visible()
+    page.get_by_role("button", name="Done", exact=True).click()
+
+    # Opening a shelf while a bookmark is pending must still show the final
+    # percentage. An already open shelf in a second tab updates in place.
+    page.keyboard.press("Control+Home")
+    page.locator(".bookshelf-container").wait_for(state="detached")
+    page.locator("#book-content").evaluate("e => e.scrollTop = (e.scrollHeight - e.clientHeight) * .83")
+    expect(page.locator(".page-indicator")).to_have_text("83 of 100%")
+    toggle.click()
+    for tab in [page, other]:
+        expect(tab.locator(".book-card .progress-text")).to_have_text("83%")
+        assert tab.locator(".book-card .progress-bar").evaluate("bar => bar.style.width") == "83%"
+    assert page.evaluate("shelfReads") == before
+
     second = path.with_name("second.epub")
     make_book(second, "Second book")
     page.locator(".file-input-hidden").set_input_files(second)
@@ -56,7 +85,23 @@ def exercise(browser, url, path):
     page.locator(".dialog-button.danger").click()
     for tab in [page, other]:
         expect(tab.locator(".book-title")).to_have_text(["Theme test"])
-    page.reload()
+    # Reload before the bookmark transaction can run. The checkpoint should
+    # still reach the card before the reader has reopened the book.
+    page.keyboard.press("Control+Home")
+    page.locator(".bookshelf-container").wait_for(state="detached")
+    other.evaluate("""() => new Promise(ready => {
+        navigator.locks.request('readerReadingPositions', () => new Promise(release => {
+            window.release = release;
+            ready();
+        }));
+    })""")
+    try:
+        page.locator("#book-content").evaluate("e => e.scrollTop = (e.scrollHeight - e.clientHeight) * .74")
+        expect(page.locator(".page-indicator")).to_have_text("74 of 100%")
+        page.reload()
+        expect(page.locator(".book-card .progress-text")).to_have_text("74%")
+    finally:
+        other.evaluate("window.release()")
     expect(titles).to_have_text(["Theme test"])
     # All visits predate the old seven-day cutoff. Unread entries stay in All Books.
     page.evaluate("""() => new Promise((resolve, reject) => {

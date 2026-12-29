@@ -1,3 +1,4 @@
+import { finishInterception } from "../../services/epubProcesor/downloadEpub.js";
 import { nextTick, ref, shallowReactive } from "vue";
 import { getPosition } from "../../services/library/bookData.js";
 import { trackOnlineBookDownload } from "../../services/epubProcesor/onlineBookDownloads.js";
@@ -44,7 +45,7 @@ export function useBookLoader({
   } = refs;
 
   async function addToShelf(book, { opened, insertOnly = false }) {
-    const { id, file, metadata, readCover, sourceUrl, download } = book;
+    const { id, getFile, metadata, readCover, sourceUrl, download } = book;
     const existing = insertOnly ? null : await storage.getBook(id);
     const cover = (await readCover()) || existing?.cover;
     const details = importDetails(existing, sourceUrl);
@@ -52,7 +53,7 @@ export function useBookLoader({
     await storage.saveBook({
       ...existing,
       id,
-      file,
+      file: getFile(),
       ...details,
       title: metadata.title,
       author: metadata.creator,
@@ -86,10 +87,11 @@ export function useBookLoader({
     if (!book || book.savedElsewhere || savingBook.value) return false;
     savingBook.value = true;
     try {
-      const position = bookContent.value?.position?.();
+      let position = bookContent.value?.position?.();
       const collectionId = await addToShelf(book, { opened: true, insertOnly: true });
       // The user may have closed or switched books during the write.
       if (temporaryBook.value === book) {
+        position = bookContent.value?.position?.() ?? position;
         currentBookKey.value = book.id;
         temporaryBook.value = null;
       }
@@ -157,7 +159,9 @@ export function useBookLoader({
           // Importing the open preview is equivalent to pressing Add to bookshelf.
           return await saveTemporaryBook();
         }
-        const book = { id: bookId, file, metadata, readCover, sourceUrl };
+        // Snapshot local files only on save. A preview can outlive its disk file.
+        const getFile = () => sourceUrl ? file : new File([bytes], file.name, { type: file.type });
+        const book = { id: bookId, getFile, metadata, readCover, sourceUrl };
         if (shouldSave) {
           collectionId = await addToShelf(book, { opened: shouldOpen });
         } else if (await storage.hasBook(bookId)) {
@@ -186,6 +190,9 @@ export function useBookLoader({
       if (replacing) await nextTick();
       manager.value = createChapterManager(readChapter);
       manager.value.position = position;
+      if (!sourceUrl && new URLSearchParams(location.search).has("file")) {
+        history.replaceState(null, "", location.pathname + location.hash);
+      }
       currentEpubUrl.value = sourceUrl;
       if (sourceUrl || collectionId) {
         downloadableBook.value = { file, title: metadata.title, bookId, collectionId, pending: new Set() };
@@ -249,6 +256,12 @@ export function useBookLoader({
         new File([blob], remoteFilename(url), { type: "application/epub+zip" }),
         { sourceUrl: currentEpubUrl.value },
       );
+      const book = downloadableBook.value;
+      if (opened && book && params.get("source") === "https-intercept") {
+        // A browser API failure must not turn a successful open into an error.
+        const exported = await finishInterception(book, url).catch(console.warn);
+        if (exported && downloadableBook.value === book) downloadableBook.value = null;
+      }
       if (!opened && !onlineLoadError.value) {
         onlineLoadError.value = "The remote file could not be opened as an EPUB";
       }

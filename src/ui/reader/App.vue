@@ -63,6 +63,7 @@
       >
         <strong>Couldn't open this online EPUB</strong>
         <p>{{ onlineLoadError }}</p>
+        <p v-if="canRecoverDownload">Check your browser’s downloads for the original file before retrying.</p>
         <div class="online-load-actions">
           <button type="button" @click="retryOnlineBook">Retry preview</button>
           <button v-if="canRecoverDownload" type="button" @click="downloadEpub" :disabled="downloadPending">
@@ -196,7 +197,10 @@ export default {
       return refreshShelf();
     };
     if (shelfChannel) {
-      shelfChannel.onmessage = () => {
+      shelfChannel.onmessage = ({ data }) => {
+        // A deleted book may later be imported under the same content ID.
+        // Retire its open reader before it can write into that new record.
+        if (data.removed) forgetBook(data.removed);
         shelfDirty = true;
         syncPreview();
         if (bookshelfOpen.value) refreshShelf();
@@ -280,14 +284,18 @@ export default {
       window.history.replaceState({}, '', homeUrl);
     };
 
-    const onBookDeleted = id => {
+    const forgetBook = id => {
       if (temporaryBook.value?.id === id) temporaryBook.value.savedElsewhere = false;
       if (readingPosition.failedPosition.value?.bookId === id) readingPosition.failedPosition.value = null;
       if (currentBookKey.value === id) {
         currentBookKey.value = null;
         handleCloseBook();
       }
-      shelfChanged();
+    };
+    const onBookDeleted = id => {
+      forgetBook(id);
+      shelfChannel?.postMessage({ removed: id });
+      refreshShelf();
     };
 
     const zoomIn = () => {
@@ -422,19 +430,19 @@ export default {
       if (event.key === 'ArrowRight') navigation.scrollDown();
     };
 
-    let touchStartX = 0;
-    let touchStartY = 0;
+    let touchStart;
 
     const handleTouchStart = (event) => {
-      if (settingsOpen.value) return;
-      touchStartX = event.touches[0].clientX;
-      touchStartY = event.touches[0].clientY;
+      touchStart = event.touches.length === 1 && event.target.closest?.('#book-content')
+        ? event.touches[0] : null;
     };
 
     const handleTouchEnd = (event) => {
-      if (settingsOpen.value) return;
-      const deltaX = event.changedTouches[0].clientX - touchStartX;
-      const deltaY = event.changedTouches[0].clientY - touchStartY;
+      const start = touchStart;
+      touchStart = null;
+      if (!start || settingsOpen.value || bookshelfOpen.value || sidebarOpen.value) return;
+      const deltaX = event.changedTouches[0].clientX - start.clientX;
+      const deltaY = event.changedTouches[0].clientY - start.clientY;
       if (Math.abs(deltaX) > Math.abs(deltaY) && Math.abs(deltaX) > 50) {
         if (deltaX > 0) navigation.scrollUp();
         else navigation.scrollDown();
@@ -457,7 +465,6 @@ export default {
       document.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('touchend', handleTouchEnd);
-      readingPosition.dispose();
       clearTimeout(downloadDelayTimer);
       manager.value?.dispose();
     });

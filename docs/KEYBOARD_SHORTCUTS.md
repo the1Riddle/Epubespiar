@@ -1,12 +1,12 @@
 # Keyboard shortcuts
 
-These shortcuts work when the Epubespiar reader page has keyboard focus.
+These shortcuts work when the Flanreader reader page has keyboard focus.
 
 ## Available shortcuts
 
 | Shortcut | Action | Availability |
 | --- | --- | --- |
-| Ctrl + F9 | Toggle reader settings open/closed | Book open, library closed; works again inside settings |
+| Ctrl + F9 | Toggle reader settings open/closed | Library closed, even before the first book opens. Press again inside settings to close. |
 | Ctrl + Home | Toggle the library open/closed | Also works when no book is open |
 | Ctrl + End | Close the current book and show the library | Book open |
 | Ctrl + Insert | Open the EPUB file picker | Including when a book is already open |
@@ -36,11 +36,10 @@ The comma and period keys are a left/right pair: think **< smaller / > larger**.
 Press **Alt + comma/period without Shift**, not Alt + < or Alt + >.
 Likewise, increasing font size uses Alt + =, not Alt + Shift + =.
 
-These zoom shortcuts use the reader's existing Zoom feature, not browser zoom
-or an independent text-column width setting. Zoom scales book content, including
+These zoom shortcuts use the reader’s zoom control. The browser’s zoom setting stays unchanged. Zoom scales book content, including
 text, from **50% to 200%**. The existing mobile layout can suppress visual scaling.
 Font size ranges from **14px to 30px**. Holding an increase/decrease shortcut
-repeats the adjustment; opening, closing, and reset actions run once per press.
+repeats the adjustment. Opening, closing, and reset actions run once per press.
 At a limit, further adjustments leave the value unchanged.
 
 Changes use the same saved preferences as the toolbar and settings dialog, even
@@ -78,6 +77,4 @@ and resetting font size does not reset zoom, font family, or font weight.
 
 To add a shortcut, update its binding and reader action, then add it to the table above. Build and load the extension in Chrome and Firefox. Check the shortcut with a book open, with the bookshelf open, and with focus in a search field or dialog. For adjustment shortcuts, check held keys, limits, and whether the preference persists after reloading.
 
-Note: The Keyboard combination might not work while testing the Extension over `localhost:port-number`
-      Thus building it and testing it on the browser is recommended
-
+Verify keyboard combinations in the installed extension as well as the development reader. Browser and operating system shortcuts can take precedence.

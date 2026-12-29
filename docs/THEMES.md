@@ -28,7 +28,7 @@ Try this partial palette.
 }
 ```
 
-**Browse themes on GitHub** opens the gallery in a new tab. Themes are imported manually. The reader warns about low contrast between the palette’s page and text colours. Books with their own styles can look different. **Reset to System** returns to automatic appearance without deleting the selected theme.
+**Browse themes on GitHub** opens the [gallery on the development fork](https://github.com/the1Riddle/Epubespiar/tree/main/themes) in a new tab. The same [theme sources](../themes/) are part of this checkout. Themes are imported manually. The reader warns about low contrast between the palette’s page and text colours. Books with their own styles can look different. **Reset to System** returns to automatic appearance without deleting the selected theme.
 
 ## Authoring
 

@@ -73,15 +73,21 @@ export async function parseEpubArchive(arrayBuffer) {
     .filter(Boolean);
 
   const parsedToc = await parseTableOfContents(zip, manifestItems, opfBasePath);
-  const flatToc = [];
-  const flattenToc = (entries) =>
-    entries.forEach((entry) => {
-      flatToc.push(entry);
-      if (entry.subitems?.length) flattenToc(entry.subitems);
-    });
-  flattenToc(parsedToc);
+  const titles = new Map();
+  let tocLinks = 0;
+  function collectTitles(entries) {
+    for (const { href, label, subitems } of entries) {
+      const file = href.split(/[?#]/, 1)[0];
+      if (file) {
+        tocLinks++;
+        // Several TOC anchors can share one spine document.
+        if (!titles.has(file)) titles.set(file, label);
+      }
+      if (subitems.length) collectTitles(subitems);
+    }
+  }
+  collectTitles(parsedToc);
 
-  const titles = new Map(flatToc.map(item => [item.href.split("#")[0], item.label]));
   // Preserve manifest hrefs for bookmarks, but read the actual ZIP member.
   const chapterEntries = [];
   let total = 0;
@@ -113,8 +119,8 @@ export async function parseEpubArchive(arrayBuffer) {
   }
 
   const useSpineFallbackToc =
-    parsedToc.length === 0 ||
-    (parsedToc.length < MIN_TOC_SIZE_THRESHOLD &&
+    tocLinks === 0 ||
+    (tocLinks < MIN_TOC_SIZE_THRESHOLD &&
       spineItems.length > MIN_SPINE_SIZE_FOR_FALLBACK);
 
   const sidebarToc = useSpineFallbackToc

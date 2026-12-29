@@ -20,6 +20,8 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
   let pinnedToEnd = false;
   let progress = 1;
   let lastReading = null;
+  // A restore or passive reflow is not a new bookmark. Migrate legacy positions once.
+  let moved = !!props.manager?.position && props.manager.position.version !== 2;
 
   function top(el) {
     const root = container.value;
@@ -235,6 +237,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       // A fractional chapter top can round down to a whole scroll pixel.
       const first = indexAt(1);
       const last = indexAt(root.clientHeight);
+      if (root.scrollTop !== anchorScrollTop) moved = true;
       if (first !== anchor || root.scrollTop !== anchorScrollTop) passageAnchor = null;
       if (first !== anchor) direction = first > anchor ? 1 : -1;
       anchor = first;
@@ -253,23 +256,29 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
       const forward = lastReading?.index === first && offset >= lastReading.offset;
       progress = forward && progress < 100 ? Math.max(progress, next) : next;
       lastReading = { index: first, offset };
-      report(indexAt(80), progress);
+      report(indexAt(80), progress, moved);
+      moved = false;
     });
   }
 
   function position() {
     const root = container.value;
-    if (!root || !elements.size) return;
+    if (!root || !elements.size || destination) return;
     // Rotation can shorten the viewport before the new width is applied.
     const unchanged = root.scrollTop === anchorScrollTop;
     const end = atEnd(root) || (pinnedToEnd && unchanged);
     const index = indexAt(1);
     const el = elements.get(index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
-    const blocks = shadow?.querySelectorAll(blockSelector) || [];
+    if (!shadow) return;
+    const blocks = shadow.querySelectorAll(blockSelector);
     const viewportTop = root.getBoundingClientRect().top + root.clientTop;
-    let block = Array.prototype.findIndex.call(blocks, node =>
-      node.getBoundingClientRect().bottom > viewportTop);
+    // Keep v2 block indexes stable. A distant footer is not a usable text
+    // anchor for a chapter made of divs. Fall back to its chapter fraction.
+    let block = Array.prototype.findIndex.call(blocks, node => {
+      const rect = node.getBoundingClientRect();
+      return rect.bottom > viewportTop && rect.top < viewportTop + root.clientHeight;
+    });
     const passage = blocks[block];
     let blockOffset = passage ? top(passage) : 0;
     // Keep the original character across successive reflows. The new line
@@ -310,7 +319,8 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
     const el = elements.get(target.index);
     const shadow = el.querySelector('.chapter-content-host')?.shadowRoot;
     const block = target.saved?.block;
-    const passage = block >= 0 && shadow?.querySelectorAll(blockSelector)[block];
+    const passage = block >= 0 && target.saved.blockOffset < container.value.clientHeight &&
+      shadow?.querySelectorAll(blockSelector)[block];
     const node = target.fragment && (shadow?.getElementById(target.fragment) ||
       shadow?.querySelector('[name="' + CSS.escape(target.fragment) + '"]'));
     const point = node || passage;
@@ -340,6 +350,7 @@ export function useVirtualChapters(props, container, elements, updateHeight, rep
         node: point, range, offset: pointOffset, textOffset: target.saved?.textOffset,
       });
     }
+    if (!target.saved) moved = true;
     destination = null;
     previous = '';
     scroll();

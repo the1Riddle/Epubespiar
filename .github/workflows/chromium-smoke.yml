@@ -2,7 +2,7 @@ name: Chromium EPUB browser smoke test
 
 on:
   push:
-    branches: [feature/optional-auto-bookshelf]
+    branches: [feature/optional-auto-bookshelf, test/upstream-readiness]
   pull_request:
     branches: [dev, main]
   workflow_dispatch:
@@ -31,6 +31,11 @@ jobs:
         run: |
           python -m pip install --upgrade playwright selenium
           python -m playwright install --with-deps chromium firefox
+      - name: Check download event ordering and bookmarks in both browsers
+        run: |
+          node --test tests/readiness-downloads.mjs
+          python -u tests/readiness.py -v
+          BROWSER=firefox python -u tests/readiness.py -v
       - name: Test packaged Chromium EPUB reader against hostile XHTML
         run: python tests/browser_smoke.py
       - name: Check upgrades, artwork, themes and bookshelf
@@ -49,6 +54,10 @@ jobs:
         run: |
           python -u tests/optional_bookshelf.py
           BROWSER=firefox python -u tests/optional_bookshelf.py
+      - name: Check nested navigation and zoom controls
+        run: |
+          python -u tests/reader_navigation.py
+          BROWSER=firefox python -u tests/reader_navigation.py
       - name: Test Firefox extension downloads and Vite reader UI
         run: python tests/firefox_download.py
       - name: Check text reflow and reading position in Chromium

@@ -8,8 +8,9 @@ const chromeManifest = {
     name: "rezzcode",
     url: "https://github.com/the1Riddle",
   },
+  permissions: [...baseManifest.permissions, "sidePanel"],
   side_panel: {
-    default_path: "./side_panel.html"
+    default_path: "reader.html"
   },
   background: {
     service_worker: "src/background.js",

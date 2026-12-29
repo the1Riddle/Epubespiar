@@ -6,13 +6,13 @@ const generatedVueWarning = {
   type: "warning",
   code: "UNSAFE_VAR_ASSIGNMENT",
   message: "Unsafe assignment to innerHTML",
-  file: "src/helper-plugin-vue_export-helper.js",
+  file: "src/vue.js",
   line: 17,
   column: 1093,
 };
 
 const builtSource = (file) => {
-  if (file === "src/helper-plugin-vue_export-helper.js") {
+  if (file === "src/vue.js") {
     const preceding = "insertStaticContent(e,t,n,s,r,i){const o=n?n.previousSibling:t.lastChild;else{";
     return "\n".repeat(16) +
       " ".repeat(1092 - preceding.length) + preceding +
