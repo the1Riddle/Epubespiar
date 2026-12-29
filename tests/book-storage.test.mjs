@@ -1,6 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import useBookStorage from '../src/composables/useBookStorage.js';
+import { getPosition } from '../src/services/library/bookData.js';
+
+test('reopening waits for a previously queued position save', async t => {
+  const key = 'readerReadingPositions';
+  let position = { version: 2, block: 9 };
+  const saved = { version: 2, block: 49 };
+  const pendingSave = new Promise(resolve => setImmediate(() => {
+    position = saved;
+    resolve();
+  }));
+
+  // Simulate a previous tab holding the write lock while the reader opens.
+  const locks = {
+    request(name, options, read) {
+      assert.equal(name, key);
+      assert.equal(options.mode, 'shared');
+      return pendingSave.then(read);
+    },
+  };
+  const local = { get: async () => ({ [key]: { book: position } }) };
+  for (const [name, value] of Object.entries({ navigator: { locks }, chrome: { storage: { local } } })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+  }
+  assert.deepEqual(await getPosition('book', {}), saved);
+});
 
 test('storage closes each connection after its transaction, including aborts', async t => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');

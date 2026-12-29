@@ -1,7 +1,7 @@
 name: Installed Chrome reading position
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, main]
   push:
     branches: [test/reader-stability, ci/illustrated-reading-position]
   workflow_dispatch:
@@ -25,7 +25,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
-          FIREFOX_MANIFEST_EXT_ID: smoke-test@example.invalid
+          FIREFOX_MANIFEST_EXT_ID: Epubespiar@temporary
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

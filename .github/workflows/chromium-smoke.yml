@@ -24,7 +24,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
         env:
-          FIREFOX_MANIFEST_EXT_ID: smoke-test@example.invalid
+          FIREFOX_MANIFEST_EXT_ID: Epubespiar@temporary
       - name: Install Playwright (CI-only)
         run: |
           python -m pip install --upgrade playwright selenium
@@ -38,9 +38,31 @@ jobs:
           python tests/bookshelf_browser.py
       - name: Verify native chapter rendering in Firefox
         run: python tests/firefox_chapter.py
-      - name: Test Firefox extension downloads and Vite reader UI
+      - name: Start the Vite reader for browser tests
+        id: reader
         run: |
           pnpm run dev --host localhost --strictPort > /tmp/epubespiar-vite.log 2>&1 &
-          trap 'kill $! 2>/dev/null || true' EXIT
           curl --retry 15 --retry-connrefused -fsS http://localhost:8080/ >/dev/null
-          python tests/firefox_download.py
+      - name: Test Firefox extension downloads and Vite reader UI
+        run: python tests/firefox_download.py
+      - name: Check text reflow and reading position in Chromium
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: python -u tests/reader_reflow.py -v
+      - name: Check text reflow and reading position in Firefox
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: BROWSER=firefox python -u tests/reader_reflow.py -v
+      - name: Check continuous scrolling and chapter eviction
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: |
+          python -u tests/continuous_reader.py
+          BROWSER=firefox python -u tests/continuous_reader.py
+      - name: Stress large books and repeated imports
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: |
+          python -u tests/reader_stress.py
+          BROWSER=firefox python -u tests/reader_stress.py
+      - name: Check Firefox toolbar launch and theme persistence
+        if: ${{ !cancelled() && steps.reader.outcome == 'success' }}
+        run: |
+          python tests/toolbar_firefox.py
+          python tests/theme_firefox.py

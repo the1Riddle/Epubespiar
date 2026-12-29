@@ -16,8 +16,12 @@ The scrollbar length and global percentage can change as chapters are measured.
   above the viewport are compensated in scaled coordinates.
 
 Saved positions include the chapter href, a block index and its viewport offset,
-chapter fraction and overall percentage. Earlier percentage-only records are
-approximate because the heights of unread chapters are unknown.
+chapter fraction and overall percentage. Within a long paragraph the reader
+also records a character offset and the line's distance from the top of the
+viewport. This keeps the same text in view after zoom, rotation or reopening.
+If only part of the final line remains, the next visible block provides the
+reference point. Earlier percentage-only records are approximate because the
+heights of unread chapters are unknown.
 
 ## Search, accessibility and printing
 
@@ -29,10 +33,12 @@ also removes the memory savings of chapter eviction.
 
 ## Verification
 
-Run `node --test tests/*.mjs` for the unit suite. With the Vite dev server
+Run `node --test tests/*.test.mjs tests/*.test.js` for the unit suite. With the Vite dev server
 running and Playwright browsers installed, run the following from the repository root.
 
 ```sh
+python tests/reader_reflow.py -v
+BROWSER=firefox python tests/reader_reflow.py -v
 python tests/continuous_reader.py
 BROWSER=firefox python tests/continuous_reader.py
 python tests/reader_stress.py

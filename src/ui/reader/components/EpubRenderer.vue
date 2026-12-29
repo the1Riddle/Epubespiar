@@ -24,8 +24,15 @@
       @scroll.passive="handleScroll"
       @click="handleContentClick"
     >
-      <div class="zoom-space" :style="{ height: `${scaledContentHeight}px` }">
-        <div ref="contentWrapper" class="content-wrapper" :style="{ transform: `scale(${zoomLevel})`, '--chapter-page-height': `${viewportHeight / zoomLevel}px` }">
+      <div class="zoom-space" :class="{ compact }" :style="{
+        width: viewportWidth ? `${viewportWidth}px` : '100%',
+        height: `${scaledContentHeight}px`,
+      }">
+        <div ref="contentWrapper" class="content-wrapper" :style="{
+          transform: `scale(${zoomLevel})`,
+          '--reader-zoom': zoomLevel,
+          '--chapter-page-height': `${viewportHeight / zoomLevel}px`,
+        }">
           <article
             v-for="(chapter, index) in chapters"
             :key="index"
@@ -85,13 +92,20 @@ export default {
     const contentWrapper = ref(null);
     const scaledContentHeight = ref(0);
     const viewportHeight = ref(0);
-    const viewportObserver = new ResizeObserver(() => {
+    // Apply width and padding together so the reader can locate the visible
+    // text in the old layout before Vue rewraps it for the new viewport.
+    const viewportWidth = ref(0);
+    const compact = ref(false);
+    const updateViewport = () => {
+      viewportWidth.value = bookContent.value?.clientWidth || 0;
       viewportHeight.value = bookContent.value?.clientHeight || 0;
-    });
+      compact.value = window.matchMedia('(max-width: 767px)').matches;
+    };
+    const viewportObserver = new ResizeObserver(updateViewport);
     watch(bookContent, element => {
       viewportObserver.disconnect();
       if (element) viewportObserver.observe(element);
-      viewportHeight.value = element?.clientHeight || 0;
+      updateViewport();
     }, { flush: 'post' });
     const updateContentHeight = () => {
       scaledContentHeight.value = (contentWrapper.value?.offsetHeight || 0) * props.zoomLevel;
@@ -115,7 +129,11 @@ export default {
     const report = (chapterIndex, progress) => emit('content-scroll', { progress, chapterIndex });
 
     const { mounted, placeholder, setChapterRef, scrollToChapter, position, handleScroll } =
-      useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report);
+      useVirtualChapters(props, bookContent, chapterRefs, updateContentHeight, report, viewportWidth);
+
+    // A shorter viewport can move the end of the book without resizing
+    // any chapter or firing a scroll event. Recheck the visible window.
+    watch(viewportHeight, handleScroll, { flush: 'post' });
 
     const escapeHtml = (value) => value
       .replace(/&/g, '&amp;')
@@ -208,7 +226,7 @@ export default {
 
     return {
       rendererContainer,
-      contentWrapper, scaledContentHeight, viewportHeight,
+      contentWrapper, scaledContentHeight, viewportHeight, viewportWidth, compact,
       bookContent,
       setChapterRef,
       mounted, placeholder,
@@ -300,7 +318,6 @@ export default {
 
 .zoom-space {
   position: relative;
-  width: 100%;
   overflow: clip;
 }
 
@@ -310,7 +327,8 @@ export default {
   left: 50%;
   translate: -50% 0;
   transform-origin: top center;
-  max-width: 980px;
+  /* Fit the scaled page inside the scrollport before the browser wraps text. */
+  max-width: min(980px, 100% / var(--reader-zoom));
   margin: 0 auto;
   width: 100%;
   background: transparent;
@@ -319,6 +337,7 @@ export default {
 .chapter-section {
   box-sizing: border-box;
   display: flow-root;
+  overflow-wrap: anywhere;
   min-height: var(--chapter-page-height, 0px);
   padding: 24px 56px 48px;
   background: var(--epub-container-bg, white);
@@ -380,11 +399,11 @@ export default {
   letter-spacing: 5px;
 }
 
-@media (max-width: 767px) {
-  .chapter-section {
-    padding: 16px 14px 40px;
-  }
+.compact .chapter-section {
+  padding: 16px min(14px, 14px / var(--reader-zoom)) 40px;
+}
 
+@media (max-width: 767px) {
   .chapter-header h2 {
     font-size: 20px;
   }
@@ -393,6 +412,7 @@ export default {
   .epub-renderer, #book-content, .zoom-space {
     display: block;
     height: auto !important;
+    width: 100% !important;
     overflow: visible;
   }
 
@@ -404,7 +424,7 @@ export default {
     padding: 0;
   }
 
-  .chapter-section {
+  .chapter-section, .compact .chapter-section {
     min-height: 0;
     padding: 0;
   }

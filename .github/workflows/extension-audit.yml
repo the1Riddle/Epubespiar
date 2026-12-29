@@ -30,9 +30,10 @@ jobs:
         env:
           FIREFOX_MANIFEST_EXT_ID: ${{ secrets.FIREFOX_MANIFEST_EXT_ID }}
         run: |
+          # Fork pull requests cannot access repository secrets.
           if [ -z "$FIREFOX_MANIFEST_EXT_ID" ]; then
-            echo "::error::Missing FIREFOX_MANIFEST_EXT_ID secret (needed for Firefox MV3 validation)"
-            exit 1
+            export FIREFOX_MANIFEST_EXT_ID=Epubespiar@temporary
+            echo "::notice::This Firefox build uses a temporary ID for CI only. Do not publish it."
           fi
           pnpm run build
       - name: Validate packaged manifests and assets

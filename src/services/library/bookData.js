@@ -29,7 +29,12 @@ async function writePositions(positions) {
 }
 
 export async function getPosition(bookId, metadata) {
-  const positions = await readPositions();
+  // A close can still be saving when another tab reopens the same book.
+  // Wait for earlier writes, but let unrelated readers run together.
+  const locks = globalThis.navigator?.locks;
+  const positions = locks
+    ? await locks.request(positionKey, { mode: 'shared' }, readPositions)
+    : await readPositions();
   return positions[bookId] ?? positions[legacyPositionKey(metadata)];
 }
 
