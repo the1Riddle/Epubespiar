@@ -2,7 +2,7 @@ name: Chromium EPUB browser smoke test
 
 on:
   push:
-    branches: [feature/optional-auto-bookshelf]
+    branches: [feature/optional-auto-bookshelf, test/upstream-readiness]
   pull_request:
     branches: [dev, main]
   workflow_dispatch:
