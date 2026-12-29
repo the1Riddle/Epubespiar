@@ -76,6 +76,15 @@
             </svg>
           </button>
 
+          <button v-if="canAddToBookshelf" type="button" title="Add to bookshelf"
+            aria-label="Add to bookshelf" :disabled="savingBook" :aria-busy="savingBook"
+            @click="$emit('add-to-bookshelf')">
+            <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 17H6a3 3 0 0 0 0 6h14V2H6a3 3 0 0 0-3 3v15M18 17v6M8 9h8m-4-4v8"/>
+            </svg>
+          </button>
+
           <!-- Show open button only when no book is loaded -->
           <button v-if="!isBookLoaded" @click="triggerFileInput" title="Open EPUB File" class="open-epub-button">
             <svg fill="currentColor" width="18" height="18" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
@@ -109,7 +118,7 @@
             </svg>
           </button>
         
-          <button v-if="isBookLoaded" @click="$emit('toggle-settings')" title="Reader settings" aria-label="Reader settings" aria-haspopup="dialog">
+          <button @click="$emit('toggle-settings')" title="Reader settings" aria-label="Reader settings" aria-haspopup="dialog">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
               <path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492zM5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0z"/>
               <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.893 3.434-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.893-1.64-.902-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52l-.094-.319zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.292A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.377l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115l.094-.319z"/>
@@ -129,6 +138,8 @@ export default {
     currentPage: { type: Number, default: 1 },
     totalPages: { type: Number, default: 0 },
     canDownload: { type: Boolean, default: false },
+    canAddToBookshelf: { type: Boolean, default: false },
+    savingBook: { type: Boolean, default: false },
     isBookLoaded: { type: Boolean, default: false },
     fontSize: { type: Number, default: 16 },
     zoomLevel: { type: Number, default: 1 },
@@ -149,6 +160,7 @@ export default {
     'toggle-search',
     'toggle-fullscreen',
     'toggle-settings',
+    'add-to-bookshelf',
     'download-epub'
   ],
   setup(props, { emit, expose }) {
@@ -273,7 +285,7 @@ export default {
   }
 
   .show-chapter-title .left-toolbar { min-width: 0; }
-  .show-chapter-title .page-indicator { overflow: hidden; white-space: nowrap; }
+  .show-chapter-title .page-indicator { overflow: hidden; }
   .show-chapter-title .right-toolbar { justify-self: end; }
   .chapter-title {
     min-width: 0;
@@ -312,6 +324,7 @@ export default {
   }
   
   .page-indicator {
+    white-space: nowrap;
     margin-left: 10px;
     font-size: 14px;
   }
@@ -479,8 +492,7 @@ export default {
 
   /* Small screens: Keep only font control visible in middle toolbar */
   @media (min-width: 361px) and (max-width: 480px) {
-    .middle-toolbar > button,
-    .middle-toolbar > select {
+    .middle-toolbar > button {
       display: none;
     }
   }
@@ -527,6 +539,16 @@ export default {
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  @media (max-width: 640px) {
+    .header-toolbar.show-chapter-title {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+    }
+
+    .middle-toolbar > select { display: none; }
+    .book-controls { gap: 2px; }
+    .book-controls button { margin: 0; }
   }
 
   .search-results {

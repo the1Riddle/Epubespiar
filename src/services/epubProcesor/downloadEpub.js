@@ -49,14 +49,15 @@ export async function saveOpenBook({ file, title, bookId, collectionId }) {
     URL.revokeObjectURL(url);
     throw error;
   }
-  trackOnlineBookDownload(id, bookId, collectionId);
+  // A temporary preview can be downloaded without a library record.
+  if (collectionId) trackOnlineBookDownload(id, bookId, collectionId);
   downloads.onChanged.addListener(onChanged);
   downloads.onErased.addListener(onErased);
   // A small local file may already have finished before registration.
   const [item] = await downloads.search({ id });
   if (!item || item.state !== "in_progress") {
     release();
-    await settleOnlineBookDownload(id, item?.state ?? "erased");
+    if (collectionId) await settleOnlineBookDownload(id, item?.state ?? "erased");
   }
   return observeActivity(downloads, id);
 }

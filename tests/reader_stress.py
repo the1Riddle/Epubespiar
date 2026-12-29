@@ -8,6 +8,7 @@ import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from optional_bookshelf import set_auto_add
 
 
 def png(side):
@@ -65,6 +66,12 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
       window.activeUrls = active;
       const open = indexedDB.open.bind(indexedDB);
       window.connections = 0;
+      const transaction = IDBDatabase.prototype.transaction;
+      window.writes = 0;
+      IDBDatabase.prototype.transaction = function(...args) {
+        if (args[1] === 'readwrite') window.writes++;
+        return transaction.apply(this, args);
+      };
       indexedDB.open = (...args) => {
         const req = open(...args);
         req.addEventListener('success', () => {
@@ -99,6 +106,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             print(name, path.stat().st_size, 'bytes', len(jumps), 'jumps')
         path.unlink()
 
+    set_auto_add(page, False)
+    cycle('LongPreview', 1000, 1, 16, [5, 999, 202, 843, 44, 0])
+    for i in range(50):
+        cycle(f'Preview{i}', 3, 1, 16, [])
+    assert page.evaluate('writes') == 0
+    assert page.locator('.book-title').count() == 0
+    assert page.evaluate("!localStorage.local_readerReadingPositions && !localStorage['reader-has-imported']")
+    print("Long preview and 50 more temporary books, no DB writes, positions, open URLs or DB handles")
+    page.keyboard.press('Control+Home')
+    set_auto_add(page, True)
     cycle('Long', 1000, 1, 16, [5, 999, 202, 843, 44, 0])
     cycle('Illustrated', 32, 32, 1024, [4, 31, 13, 7, 22, 0])
     for i in range(50):

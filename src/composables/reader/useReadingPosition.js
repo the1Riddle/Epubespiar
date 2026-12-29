@@ -6,17 +6,19 @@ export function useReadingPosition({
   bookContent,
 }) {
   let persistTimer = null;
-  const persistReadingPosition = () => {
-    if (!currentBookKey.value) return;
-    const position = bookContent.value?.position?.();
-    if (!position) return;
-    savePosition(currentBookKey.value, {
+  const persistReadingPosition = (
+    bookId = currentBookKey.value,
+    position = bookId && bookContent.value?.position?.(),
+  ) => {
+    if (!bookId || !position) return;
+    return savePosition(bookId, {
       ...position,
       timestamp: Date.now(),
     }).catch(error => console.error("Failed to save reading position", error));
   };
 
   const schedulePersistReadingPosition = () => {
+    if (!currentBookKey.value) return;
     if (persistTimer) clearTimeout(persistTimer);
     persistTimer = setTimeout(persistReadingPosition, 700);
   };

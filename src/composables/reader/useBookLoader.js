@@ -1,3 +1,4 @@
+import { ref } from "vue";
 import { createChapterManager } from "../../services/epubProcesor/chapterManager.js";
 import useBookStorage from "../useBookStorage.js";
 import { importDetails, onlineCollectionFor, remoteFilename } from "../../services/library/bookSource.js";
@@ -21,6 +22,10 @@ export function useBookLoader({
   const storage = useBookStorage();
   let busy = false;
   const {
+    autoAddToBookshelf,
+    settingsReady,
+    temporaryBook,
+    bookContent,
     isLoadingBook,
     loadingTitle,
     loadingMessage,
@@ -36,10 +41,62 @@ export function useBookLoader({
     spineItems,
   } = refs;
 
-  const loadEpub = async (file, { sourceUrl = null, storedId = null } = {}) => {
+  async function addToShelf({ id, file, metadata, readCover, sourceUrl }, opened) {
+    const existing = await storage.getBook(id);
+    await storage.saveBook({
+      ...existing,
+      id,
+      file,
+      ...importDetails(existing, sourceUrl),
+      title: metadata.title,
+      author: metadata.creator,
+      metadata,
+      cover: (await readCover()) || existing?.cover,
+      lastOpened: opened ? new Date().toISOString() : existing?.lastOpened,
+    });
+    try {
+      localStorage.setItem("reader-has-imported", "true");
+      return onlineCollectionFor(id, !!sourceUrl);
+    } catch {
+      // The book is already in IndexedDB even if collection storage is full.
+      addNotification({ message: "Book saved, but library preferences could not be updated.", type: "error" });
+      return undefined;
+    }
+  }
+
+  const savingBook = ref(false);
+  async function saveTemporaryBook() {
+    const book = temporaryBook.value;
+    if (!book || savingBook.value) return false;
+    savingBook.value = true;
+    try {
+      const position = bookContent.value?.position?.();
+      const collectionId = await addToShelf(book, true);
+      // The user may have closed or switched books during the write.
+      if (temporaryBook.value === book) {
+        currentBookKey.value = book.id;
+        temporaryBook.value = null;
+        if (downloadableBook.value) downloadableBook.value.collectionId = collectionId;
+      }
+      await persistReadingPosition(book.id, position);
+      onSaved();
+      if (collectionId !== undefined) addNotification({ message: "Added to bookshelf", type: "success" });
+      return true;
+    } catch {
+      addNotification({ message: "Could not add the book. Check available storage and try again.", type: "error" });
+      return false;
+    } finally {
+      savingBook.value = false;
+    }
+  }
+
+  const loadEpub = async (file, { sourceUrl = null, storedId = null, importToShelf = false } = {}) => {
     if (!file || busy) return false;
     busy = true;
-    const shouldOpen = !!storedId || !chapters.value.length;
+    await settingsReady;
+    const shouldSave = importToShelf || autoAddToBookshelf.value;
+    // An explicit shelf import while reading should leave the current book open.
+    const shouldOpen = !!storedId || !chapters.value.length || !shouldSave;
     let opened = false;
 
     if (shouldOpen) persistReadingPosition?.();
@@ -62,7 +119,7 @@ export function useBookLoader({
       const bytes = await file.arrayBuffer();
       const {
         metadata,
-        cover,
+        readCover,
         sidebarToc,
         chapterEntries,
         readChapter,
@@ -71,6 +128,7 @@ export function useBookLoader({
 
       if (!chapterEntries.length) throw new Error("No readable chapters");
       let bookId = storedId;
+      let preview = null;
       let collectionId = storedId && onlineCollectionFor(storedId);
       if (!bookId) {
         const hash = Array.from(
@@ -79,22 +137,18 @@ export function useBookLoader({
         ).join("");
 
         bookId = "sha256:" + hash;
-        const existing = await storage.getBook(bookId);
-
-        await storage.saveBook({
-          ...existing,
-          id: bookId,
-          file,
-          ...importDetails(existing, sourceUrl),
-          title: metadata.title,
-          author: metadata.creator,
-          metadata,
-          cover: cover || existing?.cover,
-        });
-
-        if (sourceUrl) collectionId = onlineCollectionFor(bookId, true);
-
-        localStorage.setItem("reader-has-imported", "true");
+        if (!shouldOpen && temporaryBook.value?.id === bookId) {
+          // Importing the open preview is equivalent to pressing Add to bookshelf.
+          return await saveTemporaryBook();
+        }
+        const book = { id: bookId, file, metadata, readCover, sourceUrl };
+        if (shouldSave) {
+          collectionId = await addToShelf(book, shouldOpen);
+        } else if (await storage.hasBook(bookId)) {
+          collectionId = onlineCollectionFor(bookId);
+        } else {
+          preview = book;
+        }
       }
       if (!shouldOpen) {
         await onSaved?.();
@@ -103,27 +157,28 @@ export function useBookLoader({
       resetReaderState();
       manager.value = createChapterManager(readChapter);
       opened = true;
-      if (collectionId) downloadableBook.value = { file, title: metadata.title, bookId, collectionId };
+      temporaryBook.value = preview;
+      if (sourceUrl || collectionId) {
+        downloadableBook.value = { file, title: metadata.title, bookId, collectionId };
+      }
       loadingMessage.value = "Rendering chapters...";
       chapters.value = chapterEntries;
       tableOfContents.value = sidebarToc;
       spineItems.value = parsedSpineItems;
       currentChapter.value = chapterEntries[0]?.href || null;
-      currentBookKey.value = bookId;
-      manager.value.position = await restoreReadingPosition(metadata);
-
-      // Imports can be shelf-only. Record a visit only after the reader opens
-      // the book, and keep it readable if the metadata write fails.
-      try {
-        await storage.updateBook(bookId, { lastOpened: new Date().toISOString() });
-      } catch {
-        addNotification({ message: "Could not save the last opened time.", type: "error" });
+      // A temporary book has no storage key, so it neither restores nor saves progress.
+      if (!preview) {
+        currentBookKey.value = bookId;
+        manager.value.position = await restoreReadingPosition(metadata);
+        if (storedId || !shouldSave) {
+          try {
+            await storage.updateBook(bookId, { lastOpened: new Date().toISOString() });
+          } catch {
+            addNotification({ message: "Could not save the last opened time.", type: "error" });
+          }
+        }
       }
-      onOpened?.();
-      addNotification({
-        message: `Loaded: ${metadata.title} — ${metadata.creator}`,
-        type: "success",
-      });
+      onOpened(!preview);
       return true;
     } catch (error) {
       if (opened) resetReaderState();
@@ -188,5 +243,5 @@ export function useBookLoader({
     }
   };
 
-  return { loadEpub, loadBookFromUrl };
+  return { loadEpub, loadBookFromUrl, saveTemporaryBook, savingBook };
 }

@@ -35,7 +35,11 @@ Flanreader short for Flan EPUB reader is powerful browser extension for reading 
 - **Progress Tracking**: Through percentage
 
 ### 🎯 Smart Interactions
-- **Drag & Drop**: Drop EPUB files onto the reader to open immediately and add to the library
+Drop an EPUB onto the reader, use **Open EPUB**, or open a book from the web. By default, Flanreader adds it to your bookshelf.
+
+To preview new books without keeping them, turn off **Reader Settings → Behavior → Auto-add to bookshelf**. The setting applies to future opens. While it’s off, **Add to bookshelf** appears in the toolbar for unsaved books. It saves the open book and your current place without reloading. Closing an unsaved book discards its position.
+
+Books already on the shelf continue to remember your place. Uploading a file directly from the bookshelf always saves it.
 
 ### Get the extension
 

@@ -16,6 +16,7 @@ from selenium.webdriver.support import expected_conditions as conditions
 from selenium.webdriver.support.ui import WebDriverWait
 
 from browser_smoke import write_epub
+from theme_browser import make_book
 
 
 def main():
@@ -24,6 +25,9 @@ def main():
         source = root / "input.epub"
         write_epub(source)
         original = source.read_bytes()
+        preview = root / "preview.epub"
+        make_book(preview, "Temporary download")
+        preview_bytes = preview.read_bytes()
         requests = []
 
         class Source(BaseHTTPRequestHandler):
@@ -39,7 +43,7 @@ def main():
                     self.send_header("Content-Type", "application/epub+zip")
                     self.send_header("Content-Disposition", 'attachment; filename="intercept.epub"')
                     self.end_headers()
-                    self.wfile.write(original)
+                    self.wfile.write(preview_bytes)
                     return
                 if self.path != "/example.php":
                     self.send_error(404)
@@ -122,7 +126,9 @@ def main():
             wait.until(conditions.visibility_of_element_located((By.CSS_SELECTOR, ".chapter-content-host")))
 
             # Exercise the real background listener and verify its reader handoff.
-            driver.execute_async_script("browser.storage.local.set({interceptDownloads:true}).then(arguments[0])")
+            driver.execute_async_script("""browser.storage.local.set({
+              interceptDownloads: true, readerUiSettings: {autoAddToBookshelf: false}
+            }).then(arguments[0])""")
             before = set(driver.window_handles)
             driver.get(f"https://localhost:{server.server_port}/")
             driver.find_element(By.LINK_TEXT, "Download EPUB").click()
@@ -130,6 +136,20 @@ def main():
             driver.switch_to.window(handle)
             wait.until(conditions.element_to_be_clickable(save))
             assert parse_qs(urlsplit(driver.current_url).query)["source"] == ["https-intercept"]
+            add = (By.CSS_SELECTOR, '[aria-label="Add to bookshelf"]')
+            wait.until(conditions.element_to_be_clickable(add))
+            driver.find_element(*save).click()
+            downloaded = root / "intercept.epub"
+            wait.until(lambda _: downloaded.exists() and downloaded.read_bytes() == preview_bytes)
+            assert driver.execute_script("""
+              return !Object.keys(localStorage).some(k => k.startsWith('epub_pending_download:'))
+                && !JSON.parse(localStorage.epub_reader_collections)
+                    .find(c => c.name === 'Online Books').bookIds.length;
+            """)
+            driver.find_element(By.CSS_SELECTOR, '[aria-label="Open Bookshelf"]').click()
+            wait.until(conditions.visibility_of_element_located((By.CSS_SELECTOR, ".book-title")))
+            assert [b.text for b in driver.find_elements(By.CSS_SELECTOR, ".book-title")] == ["Security fixture"]
+            print("PASS: temporary interception downloads original bytes without adding a book")
 
             driver.get("http://localhost:8080/")
             wait.until(conditions.presence_of_element_located((By.CSS_SELECTOR, "input[type=file]"))).send_keys(str(source))

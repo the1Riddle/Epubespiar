@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 
-def make_book(path, title="Theme test"):
+def make_book(path, title="Theme test", paragraphs=""):
     with ZipFile(path, "w") as book:
         book.writestr("mimetype", "application/epub+zip")
         book.writestr(
@@ -29,10 +29,10 @@ def make_book(path, title="Theme test"):
         )
         book.writestr(
             "a.xhtml",
-            """
+            f"""
         <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter</title></head>
         <body><p style="background:white;color:black">Publisher colours</p>
-        <p>Reader colours</p></body></html>""",
+        <p>Reader colours</p>{paragraphs}</body></html>""",
         )
 
 

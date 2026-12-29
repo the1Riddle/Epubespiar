@@ -15,6 +15,7 @@ export const readerDefaults = Object.freeze({
   fontWeight: "400",
   fontFamily: "default",
   showInlineControls: true,
+  autoAddToBookshelf: true,
 });
 
 export const readerLimits = Object.freeze({
@@ -50,6 +51,7 @@ export function normalizeReaderSettings(value = {}) {
       typeof source.showInlineControls === "boolean"
         ? source.showInlineControls
         : true,
+    autoAddToBookshelf: source.autoAddToBookshelf !== false,
   };
 }
 
