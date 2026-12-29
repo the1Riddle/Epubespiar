@@ -111,7 +111,8 @@ def main():
             # Reopen from IndexedDB before exporting. The server rejects repeat requests.
             driver.find_element(By.CSS_SELECTOR, '[aria-label="Open Bookshelf"]').click()
             wait.until(conditions.element_to_be_clickable((By.CSS_SELECTOR, ".book-info"))).click()
-            wait.until(conditions.element_to_be_clickable(save))
+            # Wait for the previous reader to close before using the new toolbar.
+            wait.until(conditions.invisibility_of_element_located((By.CSS_SELECTOR, ".bookshelf-backdrop")))
             verify_save()
             wait.until(lambda d: d.execute_script("""
               const collections = JSON.parse(localStorage.getItem('epub_reader_collections'));

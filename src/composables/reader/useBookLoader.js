@@ -78,7 +78,7 @@ export function useBookLoader({
         temporaryBook.value = null;
         if (downloadableBook.value) downloadableBook.value.collectionId = collectionId;
       }
-      await persistReadingPosition(book.id, position);
+      if (position) await persistReadingPosition(book.id, position);
       onSaved();
       if (collectionId !== undefined) addNotification({ message: "Added to bookshelf", type: "success" });
       return true;

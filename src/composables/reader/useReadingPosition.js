@@ -6,11 +6,10 @@ export function useReadingPosition({
   bookContent,
 }) {
   let persistTimer = null;
-  const persistReadingPosition = (
-    bookId = currentBookKey.value,
-    position = bookId && bookContent.value?.position?.(),
-  ) => {
-    if (!bookId || !position) return;
+  const persistReadingPosition = (bookId = currentBookKey.value, snapshot) => {
+    if (!bookId) return;
+    const position = snapshot ?? bookContent.value?.position?.();
+    if (!position) return;
     return savePosition(bookId, {
       ...position,
       timestamp: Date.now(),
