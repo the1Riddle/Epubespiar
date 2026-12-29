@@ -4,7 +4,7 @@
      <img src="public/icon/128.png" alt="Flanreader's Logo" />
   </a>
 
-  <h3 align="center">Flan - EPUB Reader</h3>
+  <h3 align="center">Flanreader</h3>
 
   <p align="center">
     <br />
@@ -20,21 +20,19 @@
 
 ## Introduction
 
-Flanreader short for Flan EPUB reader is powerful browser extension for reading EPUB books directly in your browser with a beautiful library management system.
+Flanreader opens EPUBs in your browser. Read continuously across chapters, save books for offline reading, or preview a book without adding it to your library.
 
 ## Features
 
-### 📖 Enhanced Reader
-- **Seamless Reading**: Read EPUB books with a clean, distraction-free interface
-- **Smart Navigation**: Easy switching between the library and the reader
-- **Table of Contents**: Quick navigation through chapters and sections
-- **Zoom Controls**: Adjust view widths for comfortable reading
-- **Font Controls**: Adjust text size for comfortable reading
-- **Responsive Design**: Works great on desktop and mobile devices
-- **Epub URL Intercepts**: toggle on and off to open epub books automatically from URLs
-- **Progress Tracking**: Through percentage
+### Reading and navigation
 
-### 🎯 Smart Interactions
+- Follow links or use the nested table of contents, then keep scrolling through the next chapter.
+- Adjust zoom, font size and themes without leaving the reading view.
+- Reopen saved books at your last reading position. The bookshelf shows progress and the most recent 14 books on desktop or 4 on mobile.
+- Use **Reader settings → Behavior → Render the entire book** before printing or searching every chapter. This uses more memory.
+
+### Bookshelf and previews
+
 Drop an EPUB onto the reader, use **Open EPUB**, or open a book from the web. By default, Flanreader adds it to your bookshelf.
 
 To preview new books without keeping them, turn off **Reader Settings → Behavior → Auto-add to bookshelf**. The setting applies to future opens. While it’s off, **Add to bookshelf** appears in the toolbar for unsaved books. It saves the open book and your current place without reloading. Closing an unsaved book discards its position.
@@ -51,117 +49,47 @@ Books already on the shelf continue to remember your place. Uploading a file dir
 
 https://github.com/user-attachments/assets/ca7e83c9-84d9-4d01-ac6f-1a946fbaeda7
 
-## Architecture
+## Opening a book
 
-EPUB opening currently follows two real paths:
+Use the extension button to open the reader. Chrome also offers Flanreader in its side panel. Both views share the same library. A sideways swipe on the text moves through the book. Swipes on the toolbar or bookshelf leave your reading position alone.
 
-1. **Normal-page drag/drop path (content script available)**  
-   Drag an EPUB URL onto a regular web page where `src/content/epub-handler.js` runs.
-2. **Browser download path (content script unavailable, e.g. `chrome://newtab`)**  
-   In built-in pages like New Tab, content scripts cannot run, so Chrome's normal navigation/download flow happens and the extension reacts through Downloads API listeners in `src/background/index.js`.
+**Auto-open EPUBs** and **Auto-add to bookshelf** are independent switches under **Reader settings → Behavior**.
 
-## Technical Stack
+| Setting | Default | Effect |
+| --- | --- | --- |
+| Auto-open EPUBs | Off | When enabled, the extension tries to open HTTPS EPUB downloads in the reader. |
+| Auto-add to bookshelf | On | When enabled, the reader keeps new books for offline reading and saves your position. |
 
-- **Vue 3**: Modern reactive framework for UI
-- **jszip.js**: EPUB parsing and rendering
-- **CSS3 & SCSS**: For great styling
-- **Vite**: Fast build tool and development server
-- **Manifest V3**: Latest Chrome extension API
+Dropping an EPUB link on a supported web page is an explicit request to open the link. On browser-owned pages such as New Tab, automatic opening depends on the browser starting a download.
+
+The original HTTPS transfer continues while the reader tries to open the book. If it finishes first, check the browser’s Downloads list for the file. If the preview fails, the original may be your only usable copy of a one-time link. See [download recovery](docs/DOWNLOAD_RECOVERY.md).
+
+**Online Books** is reserved for saved online books awaiting export. Downloading a copy removes the entry from that collection and keeps the book in **All Books**.
 
 ## Development
 
-```bash
-# Install dependencies
-pnpm install
+Use Node.js 22 or later and pnpm. For a local test build on Linux or macOS, run the following commands from the checkout.
 
-# Development mode
-pnpm run dev
-
-# Build for Chrome
-pnpm run build:chrome
-
-# Build for Firefox
-pnpm run build:firefox
-
-# Build all
-pnpm run build
+```sh
+pnpm install --frozen-lockfile
+FIREFOX_MANIFEST_EXT_ID=Epubespiar@temporary pnpm build
+node scripts/verify-build.mjs
 ```
 
-## Usage
+Load `dist/chrome` as an unpacked extension or select `dist/firefox/manifest.json` as a temporary add-on. Use the stable Firefox ID for distribution. The individual `build:chrome` and `build:firefox` scripts only bundle UI code and leave out the manifest and content script.
 
-### Instant Reading (EPUB Opening Flows)
-
-The extension automatically intercepts EPUB files anywhere in your browser, just like how browsers handle PDFs:
-
-<br>
-
-> [!NOTE]<br>
-> The full functionality is only available on Chromium browsers since firefox based browsers
-> does not support drag-and-drop local files with the help of an extension, as it does for
-> videos, images, or PDF files
-
-#### 1) Normal-page drag/drop flow
-
-When drag/drop happens on a normal page where the content script runs:
-
-- `src/content/epub-handler.js` reads dragged data from `text/uri-list` or `text/plain`.
-- It validates only `https:` and `file:` URLs that end in `.epub`.
-- On a valid drop, it prevents default browser drop behavior and sends `EPUB_DROP` to the background script.
-- `src/background/index.js` validates again, then opens:
-  - `reader.html?file=<encoded-epub-url>&instance=<id>`
-
-#### 2) Download interception flow
-
-When content scripts cannot run (for example `chrome://newtab`) or when browser download behavior is used:
-
-- `src/background/index.js` listens on `browser.downloads.onCreated` and `browser.downloads.onChanged`.
-- It detects EPUB candidates using URL, filename, or MIME type (`application/epub+zip`).
-- **Local file EPUBs (`file://...`)**: Chromium may route the local file to the reader when access is allowed. Firefox extension pages cannot currently fetch these URLs, so Epubespiar does **not** cancel the original local-file operation on Firefox.
-- **HTTPS downloads**: interception is only enabled when `storage.local.interceptDownloads === true`.
-
-This is **not** a hidden `chrome://newtab` file-drop API. It relies on normal Chrome navigation/download behavior plus the extension's Downloads API listeners.
-
-#### 3) Reader flow
-
-Both paths end by opening the extension reader with:
-
-- `reader.html?file=<encoded-epub-url>`
-
-### Use cases?
-
-- **Use Entry Point 2** when:
-  - You find an EPUB on a website and want to read it immediately
-  - You're continuing a book you've already started
-  - You receive an EPUB file and want quick access
-  - You want the book to open automatically (like PDFs)
-
-## Features in Detail
-
-### Reader Page
-- Header toolbar with navigation controls
-- Sidebar with table of contents
-- Main reading area with EPUB content
-- Zoom controls for text size
+For live reader development, run `pnpm dev` and open [the development reader](http://localhost:8080). Browser download integration requires the installed extension. See [the contributor guide](CONTRIBUTING.md) for tests and packaging.
 
 ## Browser Compatibility
 
 The reader requires Chromium 146+ (including Chrome and Edge) or Firefox 148+ for native EPUB chapter sanitization.
 
-For Firefox local-file restrictions, supported fallbacks, and the Mozilla upstream issues, see [Firefox local-file support](docs/FIREFOX_LOCAL_FILES.md).
-
-- [Chrome](https://chromewebstore.google.com/detail/epubespiar/jpebliijmpohifmgjcpfmhfjjeingoho)/[Edge](https://microsoftedge.microsoft.com/addons/detail/mnlangghpjdaaecdfagjleijiahpaaei?hl=vi): Full support
-- [Firefox](https://addons.mozilla.org/en-GB/firefox/addon/epubespiar/): EPUB reading, file picker, reader-page drag/drop, and HTTPS integration supported; automatic loading of local `file://` EPUBs remains restricted by Firefox ([details](docs/FIREFOX_LOCAL_FILES.md)).
-- Other Chromium-based browsers: Should work with the Chrome build
-
-## What's not implemented
-
-- [ ] Epub book library
-- [ ] Download status: This shows the progress of your download
-- [x] What you thought was, but is not, while using the extension
+Firefox ESR 140 is below the minimum version. In Firefox, open local files with the file picker or drop them directly into the reader. Automatic opening of local `file://` URLs is restricted. See [Firefox local-file support](docs/FIREFOX_LOCAL_FILES.md).
 
 ## Resources
 
 - [Contributing to Flanreader](CONTRIBUTING.md) and reader development guides
-- [Keyboard shortcuts](docs/keyboard-shortcuts.md)
+- [Keyboard shortcuts](docs/KEYBOARD_SHORTCUTS.md)
 - [Theme gallery and downloads](themes/README.md)
 - [Reader themes](docs/THEMES.md)
+- [Continuous reading and memory checks](docs/CONTINUOUS_READING.md)

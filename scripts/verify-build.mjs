@@ -10,7 +10,6 @@ for (const target of ["chrome", "firefox"]) {
   assert.equal(manifest.manifest_version, 3, `${target}: expected MV3`);
   const paths = [
     "reader.html",
-    "side_panel.html",
     ...(manifest.content_scripts || []).flatMap((cs) => cs.js || []),
     ...Object.values(manifest.icons || {}),
     ...(target === "chrome"
@@ -25,8 +24,11 @@ for (const target of ["chrome", "firefox"]) {
   assert(manifest.permissions.includes("downloads"), "downloads permission required");
   if (target === "chrome") {
     assert.equal(manifest.background.type, "module");
+    assert(manifest.permissions.includes("sidePanel"));
+    assert.equal(manifest.side_panel.default_path, "reader.html");
     assert.equal(manifest.minimum_chrome_version, "146");
   } else {
+    assert(manifest.browser_specific_settings.gecko.id, "Set FIREFOX_MANIFEST_EXT_ID before building");
     assert.equal(manifest.browser_specific_settings.gecko.strict_min_version, "148.0");
   }
   console.log(`${target}: verified ${paths.length} manifest assets`);

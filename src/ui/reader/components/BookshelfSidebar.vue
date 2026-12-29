@@ -112,8 +112,8 @@
                       <path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783"/>
                     </svg>
                   </div>
-                  <div v-if="book.progress > 0" class="progress-bar-wrapper">
-                    <div class="progress-bar" :style="{ width: book.progress + '%' }"></div>
+                  <div v-if="progressFor(book) > 0" class="progress-bar-wrapper">
+                    <div class="progress-bar" :style="{ width: progressFor(book) + '%' }"></div>
                   </div>
                   <!-- Action buttons overlay -->
                   <div class="book-actions">
@@ -142,7 +142,7 @@
                   <h3 class="book-title" :title="book.title">{{ book.title }}</h3>
                   <p class="book-author" :title="book.author">{{ book.author }}</p>
                   <div class="book-meta">
-                    <span v-if="book.progress > 0" class="progress-text">{{ Math.round(book.progress) }}%</span>
+                    <span v-if="progressFor(book) > 0" class="progress-text">{{ Math.round(progressFor(book)) }}%</span>
                     <span v-if="book.lastOpened" class="last-opened">{{ formatDate(book.lastOpened) }}</span>
                   </div>
                 </div>
@@ -173,12 +173,13 @@
               ref="collectionNameInput"
               autofocus
             />
+            <p v-if="reservedName" role="alert">Online Books is reserved for intercepted EPUBs. Choose another name.</p>
           </div>
           <div class="dialog-footer">
             <button @click="showNewCollectionDialog = false" class="dialog-button secondary">
               Cancel
             </button>
-            <button @click="handleCreateCollection" class="dialog-button primary">
+            <button @click="handleCreateCollection" :disabled="reservedName" class="dialog-button primary">
               Create
             </button>
           </div>
@@ -249,9 +250,9 @@
 </template>
 
 <script>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted } from 'vue';
 import useCollections, { COLLECTIONS_KEY, COLLECTIONS_CHANGED } from '../../../composables/useCollections';
-import { removeLibraryBook } from '../../../services/library/bookData.js';
+import { legacyPositionKey, shelfPositions, removeLibraryBook } from '../../../services/library/bookData.js';
 
 export default {
   props: {
@@ -270,6 +271,7 @@ export default {
     );
     const showNewCollectionDialog = ref(false);
     const newCollectionName = ref('');
+    const reservedName = computed(() => newCollectionName.value.trim().toLowerCase() === 'online books');
     const collectionNameInput = ref(null);
     const showCollectionDialog = ref(false);
     const selectedBookForCollection = ref(null);
@@ -286,6 +288,7 @@ export default {
     };
     const onStorage = event => {
       if (event.key === COLLECTIONS_KEY) refreshCollections();
+      if (event.key === 'local_readerReadingPositions') refreshPositions();
     };
 
     // Check screen size
@@ -326,12 +329,37 @@ export default {
       }
     };
 
+    // Read the shared bookmark map once per opening. Never rewrite the EPUB
+    // or reload the library to update a card after scrolling.
+    const positions = shallowRef({});
+    const progressFor = book =>
+      (positions.value[book.id] ?? positions.value[legacyPositionKey(book.metadata)])?.scrollPercentage
+        ?? book.progress;
+    const refreshPositions = async () => {
+      if (!props.isOpen) return;
+      try {
+        positions.value = await shelfPositions();
+      } catch (error) {
+        console.warn('Could not load reading progress', error);
+      }
+    };
+    const onPositionChange = changes => {
+      if (changes.readerReadingPositions) positions.value = changes.readerReadingPositions.newValue || {};
+    };
     const now = ref(Date.now());
     watch(() => props.isOpen, (open, _, onCleanup) => {
       if (!open) return;
+      refreshPositions();
+      const storage = globalThis.chrome?.storage?.onChanged;
+      storage?.addListener(onPositionChange);
+      window.addEventListener('epub-position-changed', refreshPositions);
       now.value = Date.now();
       const timer = setInterval(() => { now.value = Date.now(); }, 60000);
-      onCleanup(() => clearInterval(timer));
+      onCleanup(() => {
+        clearInterval(timer);
+        storage?.removeListener(onPositionChange);
+        window.removeEventListener('epub-position-changed', refreshPositions);
+      });
     }, { immediate: true });
 
     const recentBooks = computed(() => {
@@ -382,7 +410,7 @@ export default {
     };
 
     const handleCreateCollection = () => {
-      if (newCollectionName.value.trim()) {
+      if (newCollectionName.value.trim() && !reservedName.value) {
         const newCollection = createCollection(newCollectionName.value.trim());
         newCollectionName.value = '';
         showNewCollectionDialog.value = false;
@@ -476,8 +504,10 @@ export default {
       selectedCollection,
       collections,
       filteredBooks,
+      progressFor,
       showNewCollectionDialog,
       newCollectionName,
+      reservedName,
       collectionNameInput,
       showCollectionDialog,
       selectedBookForCollection,

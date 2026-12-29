@@ -5,7 +5,7 @@ const positionKey = "readerReadingPositions";
 const localKey = "local_" + positionKey;
 const books = useBookStorage();
 
-function legacyPositionKey(metadata) {
+export function legacyPositionKey(metadata) {
   const identifier = String(metadata?.identifier || "").trim();
   if (identifier) return `id:${identifier}`;
   const title = String(metadata?.title || "untitled").trim().toLowerCase();
@@ -13,7 +13,7 @@ function legacyPositionKey(metadata) {
   return `meta:${title}::${creator}`;
 }
 
-async function readPositions() {
+export async function readPositions() {
   const storage = globalThis.chrome?.storage?.local;
   if (storage) return (await storage.get(positionKey))[positionKey] || {};
   return JSON.parse(localStorage.getItem(localKey) || "{}");
@@ -26,6 +26,33 @@ async function writePositions(positions) {
     else localStorage.setItem(localKey, JSON.stringify(positions));
   } else if (storage) await storage.remove(positionKey);
   else localStorage.removeItem(localKey);
+  if (!storage) window.dispatchEvent(new Event("epub-position-changed"));
+}
+
+// Only the last uncommitted bookmark needs a synchronous fallback on pagehide.
+const pendingKey = id => "epub-pending:" + id;
+function readCheckpoint(id) {
+  try { return JSON.parse(localStorage.getItem(pendingKey(id))); } catch { return null; }
+}
+
+// Include interrupted writes even before the user reopens that book.
+export async function shelfPositions() {
+  const positions = await readPositions();
+  const prefix = pendingKey("");
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    const pending = readCheckpoint(id);
+    if (pending?.timestamp > (positions[id]?.timestamp ?? 0)) positions[id] = pending;
+  }
+  return positions;
+}
+
+export function checkpoint(id, position) {
+  try {
+    if (!(readCheckpoint(id)?.timestamp > position.timestamp))
+      localStorage.setItem(pendingKey(id), JSON.stringify(position));
+  } catch { /* The regular save still runs when local storage is full. */ }
 }
 
 export async function getPosition(bookId, metadata) {
@@ -35,7 +62,14 @@ export async function getPosition(bookId, metadata) {
   const positions = locks
     ? await locks.request(positionKey, { mode: 'shared' }, readPositions)
     : await readPositions();
-  return positions[bookId] ?? positions[legacyPositionKey(metadata)];
+  const saved = positions[bookId] ?? positions[legacyPositionKey(metadata)];
+  const pending = readCheckpoint(bookId);
+  if (pending && pending.timestamp > (saved?.timestamp ?? 0)) {
+    // Replay a write interrupted by reload. Keep the checkpoint on failure.
+    savePosition(bookId, pending).catch(() => {});
+    return pending;
+  }
+  return saved;
 }
 
 export function savePosition(bookId, position) {
@@ -43,8 +77,12 @@ export function savePosition(bookId, position) {
   return navigator.locks.request(positionKey, async () => {
     if (!await books.hasBook(bookId)) return;
     const positions = await readPositions();
-    positions[bookId] = position;
-    await writePositions(positions);
+    if (!(positions[bookId]?.timestamp > position.timestamp)) {
+      positions[bookId] = position;
+      await writePositions(positions);
+    }
+    if (readCheckpoint(bookId)?.timestamp <= position.timestamp)
+      localStorage.removeItem(pendingKey(bookId));
   });
 }
 
@@ -59,6 +97,7 @@ export function removeLibraryBook(book) {
       }
     }
     delete positions[book.id];
+    localStorage.removeItem(pendingKey(book.id));
     await writePositions(positions);
     useCollections().removeBookFromAllCollections(book.id);
     // Delete the visible record last so a failed cleanup can be retried.

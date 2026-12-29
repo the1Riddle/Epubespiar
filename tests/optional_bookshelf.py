@@ -173,6 +173,26 @@ def exercise(browser, folder):
     context.close()
 
 
+def moved_source(browser, folder):
+    for manual in (False, True):
+        book = folder / "moved.epub"
+        make_book(book, "Moved book", "<p>Original content</p>")
+        page = browser.new_page()
+        page.goto(os.getenv("READER_URL", "http://localhost:8080"))
+        if manual:
+            set_auto_add(page, False)
+        page.locator("#epub-upload").set_input_files(book)
+        page.get_by_text("Original content").wait_for()
+        book.unlink()
+        if manual:
+            page.get_by_title("Add to bookshelf", exact=True).click()
+            expect(page.get_by_role("status")).to_have_text("Added to bookshelf")
+        page.reload()
+        page.locator(".book-info").click()
+        expect(page.get_by_text("Original content")).to_be_visible()
+        page.close()
+
+
 def retry_position(browser, folder):
     page = browser.new_page()
     page.goto(os.getenv("READER_URL", "http://localhost:8080"))
@@ -240,6 +260,7 @@ if __name__ == "__main__":
         browser = (pw.firefox.launch() if os.getenv("BROWSER") == "firefox"
                    else pw.chromium.launch(executable_path=os.getenv("CHROMIUM_BIN")))
         exercise(browser, Path(tmp))
+        moved_source(browser, Path(tmp))
         retry_position(browser, Path(tmp))
         online_preview(browser, Path(tmp))
         print("Temporary reading, manual saving, explicit imports and online previews passed")

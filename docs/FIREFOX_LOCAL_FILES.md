@@ -2,7 +2,7 @@
 
 ## Current limitation
 
-On Firefox 158.0.1 (Windows 10), Epubespiar can detect a local `.epub`
+On Firefox 158.0.1 (Windows 10), Flanreader (formerly Epubespiar) can detect a local `.epub`
 download and open its extension reader, but a `moz-extension://` reader page
 cannot fetch the original `file://` URL. The Firefox 153+ **Access local
 files on your computer** opt-in does **not** lift this restriction for

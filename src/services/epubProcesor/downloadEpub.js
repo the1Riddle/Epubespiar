@@ -66,6 +66,20 @@ export async function saveOpenBook(book) {
   return observeActivity(downloads, id);
 }
 
+// A completed browser transfer is already an export. Use the same cleanup
+// as a manual download, including previews that are added to the shelf later.
+export async function finishInterception(book, url) {
+  const api = globalThis.browser ?? globalThis.chrome;
+  const id = await api?.runtime?.sendMessage({ type: "PREVIEW_OPENED", url });
+  if (!Number.isInteger(id)) return false;
+  book.exportedAt = Date.now();
+  if (book.collectionId) {
+    trackOnlineBookDownload(id, book.bookId, book.collectionId);
+    await settleOnlineBookDownload(id, "complete");
+  }
+  return true;
+}
+
 export async function downloadOriginalSource(url) {
   if (new URL(url).protocol !== "https:") throw new Error("HTTPS source required");
   if (import.meta.env.DEV) {

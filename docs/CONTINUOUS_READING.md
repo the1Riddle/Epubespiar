@@ -23,6 +23,10 @@ If only part of the final line remains, the next visible block provides the
 reference point. Earlier percentage-only records are approximate because the
 heights of unread chapters are unknown.
 
+Only a block that intersects the viewport can anchor a bookmark. When no supported block is visible, the reader uses the fraction through the current chapter. A pending jump or an unloaded chapter cannot replace a saved location. Scrolls and explicit navigation update progress. Closing an untouched tab leaves newer progress in other tabs intact.
+
+The reader waits 700 ms after movement to reduce writes. If the page unloads before a write finishes, it keeps a small local checkpoint for the saved book. The shelf and reader use the newest timestamp. Deleting the book also removes its checkpoint and closes the removed copy in other open tabs. Temporary previews never store these checkpoints.
+
 ## Search, accessibility and printing
 
 In **Reader settings → Behavior**, enable **Render the entire book** and let

@@ -1,4 +1,4 @@
-"""Focused checks for the testing branch. Run after pnpm build.
+"""Regression checks for saved positions and reader interactions. Run after pnpm build.
 
     python tests/readiness.py -v
     BROWSER=firefox python tests/readiness.py -v
@@ -147,6 +147,72 @@ class Readiness(unittest.TestCase):
         page.reload()
         page.locator(".book-info").click()
         expect(page.locator(".page-indicator")).to_have_text("69 of 100%")
+
+    def test_delete_in_another_tab_then_reimport(self):
+        self.open_book()
+        self.move(47)
+        self.wait_for_save(47)
+        other = self.context.new_page()
+        other.goto(self.url)
+        other.locator(".book-card").hover()
+        other.get_by_title("Remove from library").click()
+        other.locator(".dialog-button.danger").click()
+        expect(self.page.locator("#book-content")).to_have_count(0)
+        expect(self.page.locator(".book-card")).to_have_count(0)
+        other.locator("#epub-upload").set_input_files(self.book)
+        expect(other.locator(".page-indicator")).to_have_text("1 of 100%")
+        other.locator("#book-content").evaluate("e => e.scrollTop = .11 * (e.scrollHeight - e.clientHeight)")
+        self.wait_for_save(11)
+        self.page.locator(".book-info").click()
+        expect(self.page.locator(".page-indicator")).to_have_text("11 of 100%")
+
+    def test_switching_to_local_does_not_refetch_remote(self):
+        self.open_book()
+        remote = self.book.with_name("remote.epub")
+        make_book(remote, "Remote", "<p>Online chapter</p>")
+        url = "https://example.test/remote.epub"
+        requests = []
+
+        def serve(route):
+            requests.append(route.request.url)
+            route.fulfill(path=remote, content_type="application/epub+zip",
+                          headers={"Access-Control-Allow-Origin": "*"})
+
+        page = self.page
+        page.route(url, serve)
+        page.goto(self.url + "?file=" + url + "&source=https-intercept")
+        page.get_by_text("Online chapter").wait_for()
+        page.get_by_title("Open Bookshelf").click()
+        page.locator(".book-title").filter(has_text="First").click()
+        page.get_by_text("Line 0", exact=True).wait_for()
+        self.assertEqual(page.url, self.url)
+        page.reload()
+        expect(page.locator(".book-info")).to_have_count(2)
+        self.assertEqual(requests, [url])
+
+    def test_swipes_only_move_the_reading_surface(self):
+        self.page.set_viewport_size({"width": 390, "height": 760})
+        self.open_book()
+        page = self.page
+        root = page.locator("#book-content")
+
+        def swipe(target):
+            target.evaluate("""el => {
+                for (const [type, clientX] of [['touchstart', 300], ['touchend', 75]]) {
+                    const event = new Event(type, { bubbles: true });
+                    event.touches = event.changedTouches = [{clientX, clientY: 150}];
+                    el.dispatchEvent(event);
+                }
+            }""")
+
+        swipe(page.locator(".font-slider"))
+        page.get_by_title("Open Bookshelf").click()
+        swipe(page.locator(".book-card"))
+        page.keyboard.press("Control+Home")
+        page.wait_for_timeout(450)  # Allow a smooth swipe to reveal unintended movement.
+        self.assertEqual(root.evaluate("e => e.scrollTop"), 0)
+        swipe(root)
+        page.wait_for_function("document.querySelector('#book-content').scrollTop > 200")
 
     def test_closing_idle_tab_preserves_latest_position(self):
         self.open_book()

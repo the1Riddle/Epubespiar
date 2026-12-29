@@ -193,6 +193,14 @@ class InstalledPosition(unittest.TestCase):
                             page.goto(f'chrome-extension://{extension_id}/reader.html')
                             self.assertEqual(page.evaluate('chrome.runtime.id'), extension_id)
                             print(page.evaluate('navigator.userAgent'), page.url)
+                            if not sized and zoom == 100:
+                                panel = page.evaluate("chrome.sidePanel.getOptions({})")
+                                self.assertTrue(panel["enabled"])
+                                self.assertEqual(panel["path"], "reader.html")
+                                # The declared panel and toolbar share a single reader entry.
+                                page.set_viewport_size({"width": 360, "height": 740})
+                                expect(page.get_by_title("Open Bookshelf")).to_be_visible()
+                                page.set_viewport_size({"width": 1280, "height": 800})
                             exercise(page, path, zoom)
                             if sized and zoom == 110:
                                 check_last_opened(page, Path(tmp) / "paths.epub")

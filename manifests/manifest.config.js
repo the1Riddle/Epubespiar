@@ -12,12 +12,12 @@ const version = packageJson.version;
 
 // Base configuration shared between the browsers
 const baseManifest = {
-  name: "Epubespiar - Epub reader",
+  name: "Flanreader - EPUB Reader",
   version,
   manifest_version: 3,
-  description: "Epubespiar is a browser extension that allows you to read EPUB books right in your browser",
+  description: "Flanreader is a browser extension that allows you to read EPUB books right in your browser",
   action: {
-    default_title: "Epubespiar"
+    default_title: "Flanreader"
   },
   content_scripts: [
     {
@@ -47,7 +47,6 @@ const baseManifest = {
     {
       resources: [
         "reader.html",
-        "side_panel.html",
         "assets/*"
       ],
       matches: [

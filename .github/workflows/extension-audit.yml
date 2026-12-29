@@ -1,6 +1,8 @@
 name: Extension audit
 
 on:
+  push:
+    branches: [test/upstream-readiness]
   workflow_dispatch:
   pull_request:
     branches:

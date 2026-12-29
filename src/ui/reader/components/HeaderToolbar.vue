@@ -6,7 +6,7 @@
             <path d="M500-640v320l160-160-160-160ZM200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm120-80v-560H200v560h120Zm80 0h360v-560H400v560Zm-80 0H200h120Z"/>
           </svg>
         <strong>
-          <span class="sidebar-text">Epubespiar</span>
+          <span class="sidebar-text">Flanreader</span>
         </strong>
       </button>
       <div class="page-indicator">
@@ -25,14 +25,9 @@
           <path fill-rule="evenodd" d="M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2"/>
         </svg>
       </button>
-      <select @change="onZoomChange($event)" :value="zoomSelectValue">
+      <select aria-label="Zoom" @change="onZoomChange($event)" :value="zoomSelectValue">
         <option value="auto">Automatic Zoom</option>
-        <option value="75">75%</option>
-        <option value="100">100%</option>
-        <option value="125">125%</option>
-        <option value="150">150%</option>
-        <option value="175">175%</option>
-        <option value="200">200%</option>
+        <option v-for="value in zoomOptions" :key="value" :value="value">{{ value }}%</option>
       </select>
       
       <!-- Font Size Control -->
@@ -131,7 +126,7 @@
 </template>
   
 <script>
-import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue';
 
 export default {
   props: {
@@ -171,21 +166,10 @@ export default {
     const searchInput = ref(null);
     
 
-    // Reflect current zoom in dropdown using nearest preset value
-    const zoomSelectValue = computed(() => {
-      const v = Math.round((props.zoomLevel || 1) * 100);
-      const options = [75, 100, 125, 150, 175, 200];
-      let nearest = options[0];
-      for (const opt of options) {
-        if (Math.abs(opt - v) < Math.abs(nearest - v)) nearest = opt;
-      }
-      return String(nearest);
-    });
-
-    // Add watch effect to debug isBookLoaded
-    watch(() => props.isBookLoaded, (newValue) => {
-      console.log('isBookLoaded changed:', newValue);
-    });
+    const zoomSelectValue = computed(() => Math.round(props.zoomLevel * 100));
+    const zoomOptions = computed(() =>
+      [...new Set([75, 100, 125, 150, 175, 200, zoomSelectValue.value])].sort((a, b) => a - b)
+    );
 
     const onZoomChange = (event) => {
       emit('zoom-change', event.target.value);
@@ -253,7 +237,7 @@ export default {
 
     return {
       fileInput, searchOpen, searchQuery, searchResults, searchInput,
-      zoomSelectValue,
+      zoomSelectValue, zoomOptions,
       onZoomChange, onFontSizeChange, triggerFileInput, onFileSelected,
       toggleSearch, toggleFullscreen, handleDownload, performSearch, goToSearchResult
     };

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const KNOWN_GENERATED_SINKS = Object.freeze({
-  "src/helper-plugin-vue_export-helper.js": {
+  "src/vue.js": {
     name: "Vue static-template insertion",
     verify: snippet => snippet.includes("insertStaticContent(") &&
       snippet.includes(".innerHTML=") && snippet.includes(".content"),

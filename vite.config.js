@@ -2,7 +2,7 @@ import { themeCatalog } from './scripts/theme-catalog.js';
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve, dirname } from 'path';
-import { copyFileSync, mkdirSync, existsSync, rmSync } from 'fs';
+import { copyFileSync, rmSync } from 'fs';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -15,26 +15,8 @@ function copyHtmlToRoot() {
       const browser = process.env.BROWSER || 'chrome';
       const distRoot = resolve(__dirname, `dist/${browser}`);
 
-      const mappings = [
-        {
-          src: resolve(distRoot, 'src/ui/reader/index.html'),
-          dest: resolve(distRoot, 'reader.html'),
-        },
-        {
-          src: resolve(distRoot, 'src/ui/side-panel/index.html'),
-          dest: resolve(distRoot, 'side_panel.html'),
-        },
-      ];
-
-      mappings.forEach(({ src, dest }) => {
-        if (!existsSync(src)) {
-          console.warn(`⚠️ Skipped: source HTML not found: ${src}`);
-          return;
-        }
-
-        mkdirSync(dirname(dest), { recursive: true });
-        copyFileSync(src, dest);
-      });
+      const reader = resolve(distRoot, 'src/ui/reader/index.html');
+      copyFileSync(reader, resolve(distRoot, 'reader.html'));
 
       // Cleanup step — remove /src/ui folder safely
       const uiDir = resolve(distRoot, 'src/ui');
@@ -80,10 +62,11 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         input: {
           background: resolve(__dirname, './src/background/index.js'),
-          side_panel: resolve(__dirname, './src/ui/side-panel/index.html'),
           reader: resolve(__dirname, './src/ui/reader/index.html'),
         },
         output: {
+          // Keep generated Vue code separate for the Firefox lint check.
+          manualChunks: { vue: ['vue'] },
           entryFileNames: (chunkInfo) => {
             if (chunkInfo.name === 'background') return 'src/background.js';
             return 'src/[name].js';

@@ -106,41 +106,24 @@ export const parseTableOfContents = async (zip, manifestEntries, basePath) => {
 
   if (!tocNav) return [];
 
-  // Recursively map EPUB3 nav list items (ol/ul > li > a) into nested TOC entries.
-  const mapNavListItem = (listItem) => {
-    const directAnchor = Array.from(listItem.children || []).find((child) => {
-      const tag = child.tagName?.toLowerCase?.() || "";
-      return tag === "a";
-    });
-
-    if (!directAnchor) return null;
-
-    const nestedList = Array.from(listItem.children || []).find((child) => {
-      const tag = child.tagName?.toLowerCase?.() || "";
-      return tag === "ol" || tag === "ul";
-    });
-
-    const subitems = nestedList
-      ? Array.from(nestedList.children || [])
-          .map(mapNavListItem)
-          .filter((item) => item?.href)
-      : [];
-
-    const label = directAnchor.textContent?.trim() || "Section";
-    const href = directAnchor.getAttribute("href") || "";
-    return {
-      label,
-      href: resolvePath(navBasePath, href),
-      subitems,
-    };
+  // A span groups subchapters without supplying a navigation target.
+  const mapList = (list) => {
+    if (!list) return [];
+    const items = [];
+    for (const li of list.children) {
+      const heading = li.querySelector(":scope > a, :scope > span");
+      const subitems = mapList(li.querySelector(":scope > ol, :scope > ul"));
+      const href = heading?.getAttribute("href");
+      if (href || subitems.length) {
+        items.push({
+          label: heading?.textContent?.trim() || "Section",
+          href: resolvePath(navBasePath, href),
+          subitems,
+        });
+      }
+    }
+    return items;
   };
 
-  const topLevelList = tocNav.querySelector("ol, ul");
-  const navToc = topLevelList
-    ? Array.from(topLevelList.children || [])
-        .map(mapNavListItem)
-        .filter((item) => item?.href)
-    : [];
-
-  return navToc;
+  return mapList(tocNav.querySelector("ol, ul"));
 };

@@ -1,75 +1,18 @@
 <template>
-    <div class="sidebar" :class="{ open: isOpen, resizing: isResizing }" :style="{ width: sidebarSize === null ? undefined : `${sidebarSize}px` }">
+    <div class="sidebar" :inert="!isOpen" :class="{ open: isOpen, resizing: isResizing }" :style="{ width: sidebarSize === null ? undefined : `${sidebarSize}px` }">
       <div class="sidebar-header">
         <h3>Table of Contents</h3>
-        <!-- span v-if="chaptersCount" class="chapters-count">{{ chaptersCount }}</span -->
       </div>
       <div class="sidebar-resizer" @pointerdown="startResizing" @pointermove="onPointerMove" @pointerup="stopResizing" @pointercancel="stopResizing" @lostpointercapture="stopResizing"></div>
       <div class="sidebar-content" ref="contentContainer">
         <div class="toc-wrapper">
-          <ul class="toc-list">
-            <li 
-              v-for="(item, index) in toc" 
-              :key="`chapter-${index}`" 
-              class="toc-item"
-              :class="{ 
-                expanded: isExpanded(item, index)
-              }"
-            >
-              <div class="toc-item-content">
-                <button 
-                  class="toc-link"
-                  :class="{ 
-                    active: isExactActiveItem(item.href),
-                    'active-parent': !isExactActiveItem(item.href) && hasActiveDescendant(item),
-                    'has-subitems': item.subitems && item.subitems.length > 0
-                  }"
-                  @click.stop="handleItemClick(item, index)"
-                  :title="item.label"
-                >
-                  <span 
-                    v-if="item.subitems && item.subitems.length > 0" 
-                    class="expand-icon"
-                    @click.stop="handleExpandClick(item, index)"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                      <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
-                    </svg>
-                  </span>
-                  <span class="toc-label">{{ item.label }}</span>
-                  <span
-                    v-if="isExactActiveItem(item.href) || hasActiveDescendant(item)"
-                    class="active-indicator"
-                    :class="{ 'active-parent-indicator': !isExactActiveItem(item.href) && hasActiveDescendant(item) }"
-                  ></span>
-                </button>
-              </div>
-
-              <!-- Nested subitems -->
-              <transition name="expand" @enter="onEnter" @leave="onLeave">
-                <ul 
-                  v-if="item.subitems && item.subitems.length > 0 && isExpanded(item, index)" 
-                  class="toc-sublist"
-                >
-                  <li 
-                    v-for="(subitem, subIndex) in item.subitems" 
-                    :key="`subitem-${index}-${subIndex}`" 
-                    class="toc-subitem"
-                  >
-                    <button 
-                      class="toc-link toc-sublink"
-                      :class="{ active: isExactActiveItem(subitem.href) }"
-                      @click.stop="handleNavigate(subitem.href)"
-                      :title="subitem.label"
-                    >
-                      <span class="toc-label">{{ subitem.label }}</span>
-                      <span v-if="isExactActiveItem(subitem.href)" class="active-indicator"></span>
-                    </button>
-                  </li>
-                </ul>
-              </transition>
-            </li>
-          </ul>
+          <TocList
+            :items="toc"
+            :expanded="expandedItems"
+            :active-path="activePath"
+            @toggle="toggleExpanded"
+            @navigate="$emit('navigate', $event)"
+          />
 
           <!-- Empty state -->
           <div v-if="toc.length === 0" class="empty-state">
@@ -82,7 +25,7 @@
 
         <!-- Footer with Close Book button -->
         <div class="sidebar-footer">
-          <button class="close-book-btn" @click="handleCloseBook">
+          <button class="close-book-btn" @click="$emit('closeBook')">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
               <path d="M8.5 10c-.276 0-.5-.448-.5-1s.224-1 .5-1 .5.448.5 1-.224 1-.5 1z"/>
               <path d="M10.828.122A.5.5 0 0 1 11 .5V1h.5A1.5 1.5 0 0 1 13 2.5V15h1.5a.5.5 0 0 1 0 1h-13a.5.5 0 0 1 0-1H3V1.5a.5.5 0 0 1 .43-.495l7-1a.5.5 0 0 1 .398.117zM11.5 2H11v13h1V2.5a.5.5 0 0 0-.5-.5zM4 1.934V15h6V1.077l-6 .857z"/>
@@ -97,7 +40,30 @@
   <script>
   import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 
+  import TocList from './TocList.vue';
+
+  // TOC anchors are URL-encoded, while reader navigation stores decoded IDs.
+  function matchesTarget(href, target) {
+    if (!href) return false;
+    if (href === target) return true;
+    try {
+      const decoded = decodeURIComponent(href);
+      return decoded === target || decoded === decodeURIComponent(target);
+    } catch {
+      return false;
+    }
+  }
+
+  function findPath(items, matches) {
+    for (const item of items) {
+      if (matches(item.href)) return [item];
+      const path = findPath(item.subitems, matches);
+      if (path) return [item, ...path];
+    }
+  }
+
   export default {
+    components: { TocList },
     props: {
       isOpen: {
         type: Boolean,
@@ -113,8 +79,8 @@
       }
     },
     emits: ['navigate', 'closeBook'],
-    setup(props, { emit }) {
-      const expandedItems = ref({});
+    setup(props) {
+      const expandedItems = ref(new Set());
       const contentContainer = ref(null);
       const isResizing = ref(false);
       const sidebarSize = ref(null);
@@ -162,196 +128,48 @@
       });
       onBeforeUnmount(() => stopResizing());
 
-      const normalizeHref = (href) => String(href || '').trim();
-      const getItemKey = (item, index) => normalizeHref(item?.href) || `toc-item-${index}`;
+      const activePath = computed(() => {
+        if (!props.isOpen || !props.currentChapter) return [];
+        const file = props.currentChapter.split('#')[0];
+        return findPath(props.toc, href => matchesTarget(href, props.currentChapter))
+          || findPath(props.toc, href => matchesTarget(href.split(/[?#]/)[0], file))
+          || [];
+      });
 
-      const isActive = (itemHref, currentChapter = props.currentChapter) => {
-        if (!currentChapter || !itemHref) return false;
-        const normalizedItem = normalizeHref(itemHref);
-        const normalizedCurrent = normalizeHref(currentChapter);
-
-        if (normalizedItem === normalizedCurrent) return true;
-
-        const itemBase = normalizedItem.split('#')[0];
-        const currentBase = normalizedCurrent.split('#')[0];
-
-        // Keep base-url matching for chapter-level highlighting while reading
-        return itemBase && itemBase === currentBase;
+      const toggleExpanded = (item) => {
+        if (!expandedItems.value.delete(item)) expandedItems.value.add(item);
       };
 
-      const hasActiveDescendant = (item, currentChapter = props.currentChapter) => {
-        if (!item?.subitems?.length) return false;
-        return item.subitems.some((subitem) => {
-          if (isActive(subitem.href, currentChapter)) return true;
-          return hasActiveDescendant(subitem, currentChapter);
-        });
-      };
-
-      const expandParentsForActiveChapter = (chapter = props.currentChapter) => {
-        const expandAncestors = (items = [], ancestors = []) => {
-          items.forEach((item, index) => {
-            const key = getItemKey(item, index);
-            const currentAncestors = [...ancestors, key];
-            const currentIsActive = isActive(item?.href, chapter);
-            const descendantIsActive = hasActiveDescendant(item, chapter);
-
-            if (currentIsActive || descendantIsActive) {
-              currentAncestors.forEach((ancestorKey) => {
-                expandedItems.value[ancestorKey] = true;
-              });
-            }
-
-            if (item?.subitems?.length) {
-              expandAncestors(item.subitems, currentAncestors);
-            }
-          });
-        };
-
-        expandAncestors(props.toc, []);
-      };
-
-      const isExpanded = (item, index) => {
-        const key = getItemKey(item, index);
-        return Boolean(expandedItems.value[key]);
-      };
-
-      const toggleExpanded = (item, index) => {
-        if (item?.subitems && item.subitems.length > 0) {
-          const key = getItemKey(item, index);
-          expandedItems.value[key] = !expandedItems.value[key];
-        }
-      };
-
-      // Initialize first item as expanded
-      watch(() => props.toc, (newToc) => {
-        expandedItems.value = {};
-        if (newToc.length > 0) {
-          const firstKey = getItemKey(newToc[0], 0);
-          expandedItems.value[firstKey] = true;
-        }
-        if (props.currentChapter) {
-          expandParentsForActiveChapter(props.currentChapter);
-        }
+      watch(() => props.toc, (items) => {
+        expandedItems.value = new Set(items.slice(0, 1));
       }, { immediate: true });
 
-      // Auto-expand and scroll to active item
-      watch(() => props.currentChapter, async (newChapter) => {
-        if (newChapter) {
-          expandParentsForActiveChapter(newChapter);
-          
-          // Scroll to active item if sidebar is open
-          if (props.isOpen) {
-            await nextTick();
-            setTimeout(scrollToActive, 100);
-          }
+      watch(activePath, async (path) => {
+        if (!path.length) return;
+        for (const item of path) {
+          if (item.subitems.length) expandedItems.value.add(item);
         }
-      });
-
-      // Watch for sidebar open state to trigger scroll and expansion
-      watch(() => props.isOpen, async (isOpen) => {
-        if (isOpen && props.currentChapter) {
-          expandParentsForActiveChapter(props.currentChapter);
-
-          // Scroll to the active item after expansion
-          await nextTick();
-          setTimeout(scrollToActive, 150);
-        }
-      });
-
-      const chaptersCount = computed(() => {
-        let count = props.toc.length;
-        props.toc.forEach(item => {
-          if (item.subitems) count += item.subitems.length;
-        });
-        return count;
-      });
-
-      // Check if this is the exact active item (strict matching)
-      // Only return true for exact href match, no parent matching
-      const isExactActiveItem = (itemHref, currentChapter = props.currentChapter) => {
-        if (!currentChapter || !itemHref) return false;
-        const normalizedItem = normalizeHref(itemHref);
-        const normalizedCurrent = normalizeHref(currentChapter);
-        return normalizedItem === normalizedCurrent;
-      };
-
-      // Handle expand icon click - only expand/collapse, no navigation
-      const handleExpandClick = (item, index) => {
-        toggleExpanded(item, index);
-      };
-
-      // Handle main item click: toggle expansion for parents and navigate when href exists
-      const handleItemClick = (item, index) => {
-        const hasSubitems = item.subitems && item.subitems.length > 0;
-        if (hasSubitems) {
-          // Toggle section visibility and navigate to parent chapter location
-          toggleExpanded(item, index);
-        }
-
-        if (item.href) {
-          handleNavigate(item.href);
-        }
-      };
-
-      const handleNavigate = (href) => {
-        emit('navigate', href);
-      };
-
-      const handleCloseBook = () => {
-        emit('closeBook');
-      };
-
-      const scrollToActive = () => {
-        const activeElement = contentContainer.value?.querySelector('.toc-link.active');
-        if (activeElement) {
-          // Scroll to center the active item in the viewport
-          const container = contentContainer.value;
-          const elementTop = activeElement.offsetTop;
-          const elementHeight = activeElement.offsetHeight;
-          const containerHeight = container.clientHeight;
-          
-          // Center the active item in the viewport
-          const scrollPosition = elementTop - (containerHeight / 2) + (elementHeight / 2);
+        await nextTick();
+        const container = contentContainer.value;
+        const link = container?.querySelector('.toc-link.active');
+        if (link) {
           container.scrollTo({
-            top: Math.max(0, scrollPosition),
+            top: link.offsetTop - (container.clientHeight - link.offsetHeight) / 2,
             behavior: 'smooth'
           });
         }
-      };
-
-      const onEnter = (el) => {
-        el.style.height = '0';
-        void el.offsetHeight; // trigger reflow
-        el.style.height = el.scrollHeight + 'px';
-      };
-
-      const onLeave = (el) => {
-        el.style.height = el.scrollHeight + 'px';
-        void el.offsetHeight; // trigger reflow
-        el.style.height = '0';
-      };
+      }, { immediate: true });
 
       return {
         expandedItems,
+        activePath,
+        toggleExpanded,
         contentContainer,
         sidebarSize,
         isResizing,
         onPointerMove,
         startResizing,
-        stopResizing,
-        chaptersCount,
-        isExactActiveItem,
-        isActive,
-        hasActiveDescendant,
-        isExpanded,
-        toggleExpanded,
-        handleExpandClick,
-        handleItemClick,
-        handleNavigate,
-        handleCloseBook,
-        scrollToActive,
-        onEnter,
-        onLeave
+        stopResizing
       };
     }
   }
@@ -501,189 +319,6 @@
     margin: 0;
     font-size: 13px;
     text-align: center;
-  }
-  
-  .toc-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-  
-  .toc-item {
-    margin-bottom: 8px;
-  }
-
-  .toc-link {
-    all: unset;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
-    color: var(--text-color, #1a1a1a);
-    text-decoration: none;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 400;
-    transition: all 0.2s ease;
-    position: relative;
-    overflow: hidden;
-    width: 100%;
-    box-sizing: border-box;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    border-left: 3px solid transparent;
-  }
-
-  .toc-link:hover {
-    background-color: var(--link-hover-bg, rgba(16, 185, 129, 0.08));
-    color: var(--hover-outline-color, #10b981);
-  }
-
-  .toc-link.active {
-    background-color: var(--active-bg, rgba(16, 185, 129, 0.12));
-    color: var(--hover-outline-color, #10b981);
-    font-weight: 500;
-    border-left-color: var(--hover-outline-color, #10b981);
-  }
-
-  .toc-link.active-parent {
-    background-color: var(--active-bg, rgba(16, 185, 129, 0.08));
-    color: var(--hover-outline-color, #10b981);
-    border-left-color: var(--hover-outline-color, #10b981);
-    opacity: 0.92;
-  }
-
-  .toc-link.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    background: linear-gradient(180deg, var(--hover-outline-color, #10b981), var(--accent-color, #059669));
-  }
-
-  /* Parent items with subitems should NOT be navigable and should have different styling */
-  .toc-link.has-subitems {
-    font-weight: 600;
-  }
-
-  .toc-link.has-subitems:not(.active) {
-    /* Parent entries are navigable now, so keep pointer cursor for discoverability. */
-    cursor: pointer;
-  }
-
-  .toc-link.has-subitems:not(.active):hover {
-    background-color: var(--link-hover-bg, rgba(16, 185, 129, 0.05));
-    color: var(--text-color, #1a1a1a);
-  }
-
-  .expand-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    flex-shrink: 0;
-    transition: transform 0.3s ease;
-    cursor: pointer;
-    padding: 2px;
-    border-radius: 3px;
-    margin-left: -2px;
-  }
-
-  .expand-icon:hover {
-    background-color: var(--expand-icon-hover, rgba(16, 185, 129, 0.1));
-  }
-
-  .toc-item.expanded .expand-icon {
-    transform: rotate(90deg);
-  }
-
-  .toc-label {
-    flex: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .active-indicator {
-    display: inline-block;
-    width: 8px;
-    height: 8px;
-    background: var(--hover-outline-color, #10b981);
-    border-radius: 50%;
-    flex-shrink: 0;
-    animation: pulse 2s ease-in-out infinite;
-    box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
-  }
-
-  .active-parent-indicator {
-    width: 6px;
-    height: 6px;
-    opacity: 0.8;
-    box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);
-    animation: none;
-  }
-
-  @keyframes pulse {
-    0%, 100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-    50% {
-      opacity: 0.6;
-      transform: scale(0.95);
-    }
-  }
-  
-  .toc-sublist {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    overflow: hidden;
-    transition: height 0.3s ease;
-  }
-
-  .toc-sublist .toc-link {
-    padding-left: 40px;
-    font-size: 12px;
-    border-left: 3px solid transparent;
-  }
-
-  .toc-sublist .toc-link:hover {
-    background-color: var(--link-hover-bg, rgba(16, 185, 129, 0.06));
-  }
-
-  .toc-sublist .toc-link.active {
-    background-color: var(--active-bg, rgba(16, 185, 129, 0.1));
-    border-left-color: var(--hover-outline-color, #10b981);
-  }
-  
-  .toc-subitem {
-    margin: 0;
-    position: relative;
-  }
-
-  /* Expand/collapse animation */
-  .expand-enter-active, .expand-leave-active {
-    transition: height 0.3s ease;
-    overflow: hidden;
-  }
-
-  .expand-enter-from, .expand-leave-to {
-    height: 0 !important;
-    overflow: hidden;
-  }
-  
-  .toc-sublist {
-    list-style: none;
-    padding-left: 15px;
-    margin-top: 5px;
-  }
-  
-  .toc-subitem {
-    margin-bottom: 5px;
   }
   
   @media (max-width: 767px) {

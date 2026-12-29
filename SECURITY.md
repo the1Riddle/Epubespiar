@@ -1,21 +1,9 @@
-# Security Policy
+# Reporting a security issue
 
-<!-- This section will be updated soon -->
+Check the [upstream security page](https://github.com/rezzcode/Flanreader/security) for the current private reporting options. If **Report a vulnerability** is available, use it to contact the maintainers. If no private option is listed, ask the maintainers for a private contact channel without posting details of the issue publicly.
 
-## Supported Versions
+Include the extension version from the browser’s extension manager, browser version, operating system, the steps that revealed the issue, and the impact you observed. Remove credentials, personal library data and private download URLs. Use a small redistributable sample if an EPUB is needed to demonstrate the behavior.
 
-Use this section to tell people which versions of your project are
-currently being supported with security updates.
+## Release information
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 0.5.0   | :white_check_mark: |
-| < 0.4.0 | :x:                |
-
-## Reporting a Vulnerability
-
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+The development manifests use the version in [package.json](package.json). For published versions, check the [upstream releases](https://github.com/rezzcode/Flanreader/releases) and the relevant browser store. This development branch does not define a separate support schedule for older versions.
